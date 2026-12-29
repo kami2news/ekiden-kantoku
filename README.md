@@ -2,7 +2,9 @@
 
 架空の大学の監督になり、選手を育てて 10 区間・217.1 km の往復駅伝に挑むブラウザゲーム。`index.html` 1 つで動く（スマホ・PC、オフライン可）。
 
-![5 区の山上り](screenshot.png)
+![海沿いを走る選手たち](screenshot.png)
+
+![中継所の襷渡し](screenshot-relay.png)
 
 ## 遊び方
 
@@ -20,14 +22,21 @@
 - 優勝 10 時間 40 分前後・10 位 10 時間 55 分前後になるように計算を調整
 - 標高は地形のおおよその形。大学・選手・大会はすべて架空で、実在の団体や人物とは関係ない
 
+## 場面の絵
+
+場面は three.js の 3D で描く。カメラは「自動・横・正面・後ろ・空撮」から選べる。画像や 3D のファイルは使わず、すべてプログラムで形を作っている。動きが重い端末では細かさを自動で下げ、それでも重いときは軽い絵に切り替える（設定でも選べる）。
+
 ## 作り
 
 | 場所 | 中身 |
 |---|---|
 | `src/engine.js` | 選手・コース・天候・レースの計算（画面なしでも動く） |
-| `src/scene.js` | 走る場面の絵（canvas 2D） |
+| `src/body3d.js` | 選手と沿道の人の 3D の形と走る動き |
+| `src/world3d.js` | 道・町・海・山・木・車の 3D |
+| `src/scene3d.js` | カメラ・光・天気と、2D／3D の切り替え |
+| `src/scene2d.js` | 軽い絵（canvas 2D。3D が動かない端末用） |
 | `src/ui.js` / `src/style.css` | 進行と画面 |
-| `vendor/` | ゲーム用デザイン標準 [KG1](https://github.com/kami2news/kg1-game-design) の部品 |
+| `vendor/` | ゲーム用デザイン標準 [KG1](https://github.com/kami2news/kg1-game-design) の部品と [three.js](https://threejs.org/)（MIT、`three.LICENSE.txt`） |
 | `tools/` | タイム水準の確認（`node tools/sim.js 30 cal`）と自動で遊ばせる試験 |
 
 `python3 build.py` で `index.html` にまとめる。画面の遊びの設定は sharp・ledger・ink・rule・gothic・solid・cozy・calm。

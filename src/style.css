@@ -70,3 +70,7 @@ svg.ic { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1
 
 .kg1-pick .t1 span { font-size:12px; }
 #sh:focus { outline:none; }
+#cams { z-index:4; top:68px; left:calc(50% + 36px); border-radius:4px; } #cams button { min-width:52px; } #start .top > canvas { z-index:0; } #start .ttl { z-index:2; } #cv, #scv { z-index:1; } #start #scv { position:absolute; }
+@media (max-width:919px) { #cams { left:50%; top:auto; bottom:260px; } #cams button { min-height:44px; min-width:52px; padding:0 8px; } }
+/* 不透明な面が 3D の canvas の端を覆うと、ブラウザが上下を取り違えて描かない部分ができる（Chrome で確認）。わずかに透かして避ける */
+#dock, #band, #rail, #win, #ask, #rank, #start .ttl { opacity:.999; }

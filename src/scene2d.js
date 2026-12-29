@@ -1,5 +1,5 @@
 /* 駅伝監督：走る場面の絵（canvas 2D）。色は明暗の設定で変えない */
-const Scene = (() => {
+const Scene2D = (() => {
   "use strict";
   let cv, cx, W = 0, H = 0, dpr = 1, scroll = 0, tm = 0, layers = {}, curLand = "", ang = 0, bdA = {};
   const TAU = Math.PI * 2, L = (a, b, t) => a + (b - a) * t;

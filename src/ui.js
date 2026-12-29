@@ -10,7 +10,7 @@
   const set = (el, h) => { el.innerHTML = T(h); };
   const KEY = "ekiden-kantoku", VER = 1;
   let S = null, rc = null, mode = "start", win = "", playing = false, spd = 80, last = 0, asked = null, anim = null, still = {}, tickT = [], uiT = 0, prevRank = 0, shoutOn = false, lookDx = new Map();
-  const opt = { sfx: false, mode: "auto", reduce: false };
+  const opt = { sfx: false, mode: "auto", reduce: false, gfx: "auto", cam: "auto" };
   const reduced = () => opt.reduce || KG1.reducedMotion();
 
   const IC = {
@@ -24,7 +24,7 @@
   const save = () => { try { const o = { ...S, rng: E.R.s, nid: E.getNid(), ver: VER, race: null }; if (rc) o.race = { ...rc, T: rc.T.map(t => ({ ...t, rs: undefined })) }; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} };
   const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); if (!o || o.ver !== VER || !o.me || !Array.isArray(o.me.roster) || !Array.isArray(o.teams)) return null; return o; } catch (e) { return null; } };
   const saveOpt = () => { try { localStorage.setItem(KEY + "-opt", JSON.stringify(opt)); } catch (e) {} };
-  const loadOpt = () => { try { Object.assign(opt, JSON.parse(localStorage.getItem(KEY + "-opt")) || {}); } catch (e) {} KG1.setMode(opt.mode, KEY + "-mode"); KG1.sfx(!!opt.sfx); };
+  const loadOpt = () => { try { Object.assign(opt, JSON.parse(localStorage.getItem(KEY + "-opt")) || {}); } catch (e) {} KG1.setMode(opt.mode, KEY + "-mode"); KG1.sfx(!!opt.sfx); Scene.setMode(opt.gfx === "2d" ? "2d" : opt.gfx); Scene.setCam(opt.cam); Scene.onNote = w => { KG1.toast(w === "lost" ? "3D が止まったので、軽い絵に切り替えた" : "動きが重いので、軽い絵に切り替えた。設定で 3D に戻せる"); opt.gfx = "2d"; frameCam(); }; };
   const relink = () => { const m = new Map(allTeams().map(t => [t.id, t])); rc.T.forEach(t => { t.rs = Object.fromEntries(m.get(t.id).roster.map(r => [r.id, r])); }); };
 
   /* ---------- 選択肢 ---------- */
@@ -107,7 +107,7 @@
   const frame = () => {
     set($("#rail"), TOOLS[mode].map(([k, n]) => `<button data-t="${k}" aria-pressed="${win === k}">${ic(k)}<span>${n}</span>${mode === "season" && k === "train" && S.month <= 12 ? '<i class="dot"></i>' : ""}</button>`).join(""));
     $$("#rail button").forEach(b => b.onclick = () => { win = win === b.dataset.t ? "" : b.dataset.t; KG1.sfx("tap"); frame(); });
-    $("#rank").hidden = mode !== "race"; $("#ask").hidden = !(mode === "race" && asked); drawBand(); drawDock(); drawWin(); if (mode === "race") drawRank();
+    $("#rank").hidden = mode !== "race"; $("#ask").hidden = !(mode === "race" && asked); drawBand(); drawDock(); drawWin(); if (mode === "race") drawRank(); frameCam();
   };
   const drawBand = () => {
     const t = me(); let sub, k = [];
@@ -170,9 +170,11 @@
   const wGear = b => {
     set(b, `<div class="kg1-h">画面</div><div class="kg1-seg is-wide sec" id="gm" aria-label="明るさ">${[["auto", "自動"], ["light", "明るい"], ["dark", "暗い"]].map(([k, n]) => `<button data-k="${k}" aria-pressed="${opt.mode === k}">${n}</button>`).join("")}</div>
       <div class="sec" style="display:flex;gap:8px;flex-wrap:wrap"><button class="kg1-btn toggle" id="gs" aria-pressed="${opt.sfx}">効果音を鳴らす</button><button class="kg1-btn toggle" id="gr" aria-pressed="${opt.reduce}">動きを減らす</button></div>
+      <div class="kg1-h">場面の絵</div><div class="kg1-seg is-wide sec" id="gg" aria-label="場面の絵">${[["auto", "自動"], ["3d", "3D"], ["2d", "軽い絵"]].map(([k, n]) => `<button data-k="${k}" aria-pressed="${opt.gfx === k}">${n}</button>`).join("")}</div><p class="hint sec">${Scene.failed ? "この端末では 3D を表示できないため、軽い絵で動いている。" : "「自動」は 3D で描き、動きが重いときだけ軽い絵に切り替える。"}</p>
       <div class="kg1-h">出典・前提</div><p class="sec">区間の距離・区間記録（2026 年 9 月時点）・繰り上げスタートの時間・当日変更の人数は、実際の東京〜箱根の往復駅伝の公表値や報道に合わせた。声をかけられる地点は、報道にある 5・10・15 km、残り 3 km・残り 1 km を使っている。</p><p class="sec">標高は地形のおおよその形。選手のタイムは 10000 m の力を距離に応じて延ばし、坂・風・気温・疲れで変わる簡単な式で計算し、優勝 10 時間 40 分前後・10 位 10 時間 55 分前後になるように合わせた。大学・選手・大会はすべて架空で、実在の団体や人物とは関係ない。</p>
-      <div class="kg1-h">保存</div><p class="sec">月が進むときと襷を渡すときに、このブラウザへ自動で保存する。</p><div class="sec"><button class="kg1-btn" id="gt">題名の画面に戻る</button></div><p class="hint sec">駅伝監督 v1.0</p>`);
+      <div class="kg1-h">保存</div><p class="sec">月が進むときと襷を渡すときに、このブラウザへ自動で保存する。</p><div class="sec"><button class="kg1-btn" id="gt">題名の画面に戻る</button></div><p class="hint sec">駅伝監督 v2.0</p>`);
     KG1.seg($("#gm"), (i, x) => { opt.mode = x.dataset.k; KG1.setMode(opt.mode, KEY + "-mode"); saveOpt(); drawProf(); }); $("#gs").onclick = () => { opt.sfx = !opt.sfx; KG1.sfx(opt.sfx); KG1.sfx("ok"); saveOpt(); drawWin(); }; $("#gr").onclick = () => { opt.reduce = !opt.reduce; saveOpt(); drawWin(); };
+    KG1.seg($("#gg"), (i, x) => { opt.gfx = x.dataset.k; Scene.setMode(opt.gfx); saveOpt(); frameCam(); });
     $("#gt").onclick = () => { playing = false; const back = () => { if (mode === "season") save(); asked = null; rc = null; S = null; startScreen(); }; mode === "race" ? confirmSheet("題名の画面に戻るか", "この区間の走りは、襷を受けた時点からやり直しになる。", "題名の画面に戻る", back) : back(); };
   };
 
@@ -367,16 +369,21 @@
   const look = r => r.id * 7 % 23;
   const view = dt => {
     const { rh } = Scene.size(), mob = innerWidth < 920;
-    if (mode === "start") { const k = KITS[st.kit]; return { land: "sea", hour: 10.5, weather: "晴れ", season: "winter", grade: 0, crowd: .7, speed: 1, mx: innerWidth < 700 ? .4 : .5, me: { c1: k[0], c2: k[1], sash: k[2], no: "11", look: 1 }, others: [{ dx: rh * 1.05, lane: -1, c1: "#c8202f", c2: "#fff", sash: "#1d2430", no: "6", look: 2, ph: 1.1 }, { dx: -rh * 1.15, lane: 1, c1: "#e8e8ec", c2: "#2b4fa0", sash: "#7a4fc0", no: "5", look: 3, ph: 2.3 }], jump: still.jump, lift: -10 }; }
-    if (mode === "season") { const s = MON[S.month] || MON[4], camp = S.month === 8, t = me(), rs = topN(6); return { land: camp ? "camp" : "campus", hour: S.month >= 11 ? 8.2 : 9.5, weather: S.month === 6 ? "くもり" : "晴れ", season: s[1], grade: camp ? .03 : 0, crowd: 0, speed: anim ? 1.7 : .72, lift: mob ? 20 : 30, mx: mob ? .5 : .62, others: rs.map((r, i) => ({ dx: rh * (i - 2.5) * .62, lane: [0, -2, 1, -1, 2, 0][i] * .9, c1: t.c1, c2: t.c2, c3: "#2a3338", bib: false, look: look(r), ph: i * 1.3, label: r.name.split(" ")[0] })), jump: still.jump }; }
+    if (mode === "start") { const k = KITS[st.kit]; return { land: "sea", hour: 10.5, weather: "晴れ", season: "winter", grade: 0, crowd: .7, speed: 1, mx: innerWidth < 700 ? .4 : .5, me: { c1: k[0], c2: k[1], sash: k[2], no: "11", team: st.name, look: 1 }, others: [{ id: 1, team: "城南大", dx: rh * 1.05, lane: -1, c1: "#c8202f", c2: "#fff", sash: "#1d2430", no: "6", look: 2, ph: 1.1 }, { id: 2, team: "駒込学院大", dx: -rh * 1.15, lane: 1, c1: "#e8e8ec", c2: "#2b4fa0", sash: "#7a4fc0", no: "5", look: 3, ph: 2.3 }], jump: still.jump, lift: -10 }; }
+    if (mode === "season") { const s = MON[S.month] || MON[4], camp = S.month === 8, t = me(), rs = topN(6); return { land: camp ? "camp" : "campus", hour: S.month >= 11 ? 8.2 : 9.5, weather: S.month === 6 ? "くもり" : "晴れ", season: s[1], grade: camp ? .03 : 0, crowd: 0, speed: anim ? 1.7 : .72, lift: mob ? 20 : 30, mx: mob ? .5 : .62, others: rs.map((r, i) => ({ id: "s" + i, team: t.name, no: "", dx: rh * (i - 2.5) * (Scene.is3d ? .82 : .62), lane: [0, -2, 1, -1, 2, 0][i] * .9, c1: t.c1, c2: t.c2, c3: "#2a3338", bib: false, sash: null, look: look(r), ph: i * 1.3, label: r.name.split(" ")[0] })), jump: still.jump }; }
     const m = mine(), h = hand && !hand.done ? hand : null, li = h ? h.leg : m.leg, l = LEGS[li], km = h ? l.d : Math.min(l.d, m.km), wx = rc.wx[rc.day - 1], sc = d => Math.sign(d) * rh * .62 * Math.pow(Math.abs(d), .55); const r = m.rs[h ? m.order[li] : m.run.id];
-    const v = { land: E.landAt(l, km), hour: 8 + rc.t / 3600, weather: wx.kind, snow: wx.kind === "雪", season: "winter", grade: E.grade(l, km), crowd: [5, 6].includes(l.n) && km > 4 && km < 16 ? .45 : .82, speed: playing ? 1 : asked ? .8 : h ? .15 : ov().hidden ? .8 : 0, stop: h && !playing, car: !(li === 0 && km < 2), lift: lift = lift + ((mob ? 36 + (asked ? 150 : 0) : 44 + (asked ? 128 : 0)) - lift) * (still.jump ? 1 : Math.min(1, dt * 7)), jump: still.jump, others: [], me: { c1: m.c1, c2: m.c2, sash: m.dnfSash.includes(li) && li !== 4 && li !== 9 ? "#ffffff" : m.sash, no: String(li + 1), look: look(r), label: r.name, tired: clamp((45 - m.run.E) / 45, 0, 1) } };
-    if (h) { v.relay = { name: li === 4 || li === 9 ? l.to + " FINISH" : l.to + "中継所", x: rh * .45 }; if (li !== 4 && li !== 9 && h.ev !== "kuri") { const n = m.rs[m.order[li + 1]]; v.me.stand = true; v.me.hold = true; v.me.reach = 1; v.me.noSash = true; v.others.push({ dx: rh * .72, lane: 0, c1: m.c1, c2: m.c2, no: String(li + 2), look: look(n), stand: true, reach: -1, label: n.name }); } return v; }
+    const v = { land: E.landAt(l, km), hour: 8 + rc.t / 3600, weather: wx.kind, snow: wx.kind === "雪", season: "winter", grade: E.grade(l, km), crowd: [5, 6].includes(l.n) && km > 4 && km < 16 ? .45 : .82, speed: playing ? 1 : asked ? .8 : h ? .15 : ov().hidden ? .8 : 0, stop: h && !playing, car: !(li === 0 && km < 2), lift: lift = lift + ((mob ? 36 + (asked ? 150 : 0) : 44 + (asked ? 128 : 0)) - lift) * (still.jump ? 1 : Math.min(1, dt * 7)), jump: still.jump, others: [], me: { c1: m.c1, c2: m.c2, sash: m.dnfSash.includes(li) && li !== 4 && li !== 9 ? "#ffffff" : m.sash, no: String(li + 1), look: look(r), team: S.me.name, label: r.name, tired: clamp((45 - m.run.E) / 45, 0, 1) } };
+    if (h) { v.relay = { name: li === 4 || li === 9 ? l.to + " FINISH" : l.to + "中継所", x: rh * .45, hand: h.ev !== "kuri" && li !== 4 && li !== 9 }; v.focus = Scene.is3d && v.relay.hand ? .55 : 0; if (li !== 4 && li !== 9 && h.ev !== "kuri") { const n = m.rs[m.order[li + 1]]; v.me.stand = true; v.me.hold = true; v.me.reach = 1; v.me.noSash = true; v.others.push({ id: "next", team: S.me.name, dx: rh * (Scene.is3d ? .62 : .72), lane: 0, c1: m.c1, c2: m.c2, no: String(li + 2), look: look(n), stand: true, reach: -1, label: n.name }); } return v; }
     if (m.done) return v; const p = E.posOf(m), near = [];
     for (const t of rc.T) { if (t.me || t.done || rc.t < t.startT) continue; const d = (E.posOf(t) - p) * 1000; if (Math.abs(d) < 60) near.push({ t, d }); } near.sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
-    const ids = new Set(); near.slice(0, 12).forEach((n, i) => { const q = n.t.rs[n.t.run.id]; let x = lookDx.get(n.t.id); const tg = sc(n.d + (Math.abs(n.d) < .8 ? (n.t.id % 5 - 2) * .5 : 0)); x = x == null || still.jump ? tg : x + (tg - x) * Math.min(1, dt * 4); lookDx.set(n.t.id, x); ids.add(n.t.id); v.others.push({ dx: x, lane: [-1.7, -.9, .9, 1.7, -2.4][n.t.id % 5], c1: n.t.c1, c2: n.t.c2, sash: n.t.sash, no: String(n.t.id + 1), look: look(q), ph: n.t.id * 1.1, tired: clamp((35 - n.t.run.E) / 35, 0, 1), label: i < (mob ? 2 : 4) ? n.t.name : "" }); }); for (const k of lookDx.keys()) if (!ids.has(k)) lookDx.delete(k);
-    v.lead = E.standings(rc)[0].tm.me && rc.day === 1 || !rc.T.some(t => !t.me && E.posOf(t) > p); const rest = (l.d - km) * 1000; if (rest < 120) v.relay = { name: li === 4 || li === 9 ? "FINISH" : l.to + "中継所", x: sc(rest) + rh * .5 }; else { const q = l.marks.find(z => Math.abs(z[0] - km) < .18); if (q) v.mark = { name: q[1].split(" ")[0], x: (q[0] - km) / .18 * innerWidth * .8 }; const w = E.WATER.find(z => Math.abs(z - km) < .12); if (w) v.water = (w - km) / .12 * innerWidth * .7; } return v;
+    const ids = new Set(); near.slice(0, 12).forEach((n, i) => { const q = n.t.rs[n.t.run.id]; let x = lookDx.get(n.t.id); const tg = sc(n.d + (Math.abs(n.d) < .8 ? (n.t.id % 5 - 2) * .5 : 0)); x = x == null || still.jump ? tg : x + (tg - x) * Math.min(1, dt * 4); lookDx.set(n.t.id, x); ids.add(n.t.id); v.others.push({ id: n.t.id, team: n.t.name, dx: x, lane: [-1.7, -.9, .9, 1.7, -2.4][n.t.id % 5], c1: n.t.c1, c2: n.t.c2, sash: n.t.sash, no: String(n.t.id + 1), look: look(q), ph: n.t.id * 1.1, tired: clamp((35 - n.t.run.E) / 35, 0, 1), label: i < (mob ? 2 : 4) ? n.t.name : "" }); }); for (const k of lookDx.keys()) if (!ids.has(k)) lookDx.delete(k);
+    v.lead = E.standings(rc)[0].tm.me && rc.day === 1 || !rc.T.some(t => !t.me && E.posOf(t) > p); const rest = (l.d - km) * 1000; if (rest < 120) v.relay = { name: li === 4 || li === 9 ? "FINISH" : l.to + "中継所", x: sc(rest) + rh * .5 }; else { const q = l.marks.find(z => Math.abs(z[0] - km) < .18); if (q) v.mark = { name: q[1].split(" ")[0], x: (q[0] - km) / .18 * Scene.size().span * .8 }; const w = E.WATER.find(z => Math.abs(z - km) < .12); if (w) v.water = (w - km) / .12 * Scene.size().span * .7; } return v;
   };
+  /* 操作の面に隠れていない範囲（上・右・下・左）を測り、選手をその真ん中に映す */
+  let padC = null, padT = 0;
+  const pads = () => { const n = performance.now(); if (padC && n - padT < 180) return padC; padT = n; if (mode === "start") return padC = [0, 0, innerWidth < 920 ? 60 : 40, 0]; const h = q => { const e = $(q); return e && !e.hidden ? e.getBoundingClientRect() : null; }, mob = innerWidth < 920, d = h("#ask") || h("#dock"), b = h("#band"), w = mob ? null : h("#win"), k = mode === "race" ? h("#rank") : null; { const c = $("#cams"); c.style.bottom = mob && d ? innerHeight - d.top + 8 + "px" : ""; c.style.visibility = mob && (asked || win) ? "hidden" : ""; } return padC = [(b ? b.bottom : 0) + (mob && k ? k.height : 0), k && !mob ? 120 : 0, d ? innerHeight - d.top : 0, w ? w.right : mob ? 0 : 72]; };
+  const CAMS = [["auto", "自動"], ["side", "横"], ["front", "正面"], ["rear", "後ろ"], ["air", "空撮"]];
+  const frameCam = () => { const c = $("#cams"); c.hidden = !(Scene.is3d && (mode === "race" || mode === "season")); if (c.hidden) return; set(c, CAMS.map(([k, n]) => `<button data-c3="${k}" aria-pressed="${opt.cam === k}">${n}</button>`).join("")); c.querySelectorAll("button").forEach(b => b.onclick = () => { opt.cam = b.dataset.c3; Scene.setCam(opt.cam); saveOpt(); frameCam(); }); };
   let acc = 0, lift = 40;
   const loop = now => {
     const dt = Math.min(.05, (now - last) / 1000 || .016); last = now;
@@ -384,12 +391,12 @@
       if (mode === "race" && rc && playing) { acc += dt * spd / E.DT; const n = Math.floor(acc); acc -= n; if (n) advance(n); }
       if (tickT.length && tickT[0].e < now) { tickT.shift(); drawTick(); }
       uiT += dt; if (mode === "race" && rc && uiT > .25 && playing) { uiT = 0; drawBand(); drawProf(); drawRank(); if (win === "rank" || win === "leg" || win === "log") { const w = $("#winb"), y = w.scrollTop; drawWin(); w.scrollTop = y; } }
-      if (document.visibilityState !== "hidden") { const v = view(dt); v.reduced = reduced(); Scene.draw(v, dt); still.jump = false; const lab = mode === "race" ? `${LEGS[mine().leg].n} 区を走る${mine().rs[mine().run.id].name}` : "練習で走る選手たち"; const cv = $("#cv"); if (cv.dataset.l !== lab) { cv.dataset.l = lab; cv.setAttribute("aria-label", lab); } }
+      if (document.visibilityState !== "hidden") { if (Scene.takeSwap()) { still.jump = true; lookDx.clear(); frameCam(); } const v = view(dt); v.reduced = reduced(); v.pad = pads(); v.hold = !!asked; Scene.draw(v, dt); still.jump = false; const lab = mode === "race" ? `${LEGS[mine().leg].n} 区を走る${mine().rs[mine().run.id].name}` : "練習で走る選手たち"; const cv = $("#cv"); if (cv.dataset.l !== lab) { cv.dataset.l = lab; cv.setAttribute("aria-label", lab); } }
     } catch (e) { console.error(e); }
     requestAnimationFrame(loop);
   };
   addEventListener("resize", () => { Scene.resize(); drawProf(); });
   addEventListener("keydown", e => { if (e.target.matches && e.target.matches("input,textarea")) return; if (e.key === "Escape" && win && ov().hidden) { win = ""; frame(); } if (e.key === " " && mode === "race" && ov().hidden && !asked && (e.target === document.body)) { e.preventDefault(); $("#pp").click(); } if (asked && ov().hidden && "1234".includes(e.key)) { const b = $$("#ask [data-pl]")[+e.key - 1]; b && b.click(); } });
   loadOpt(); startScreen(); requestAnimationFrame(loop);
-  window.__ek = { get S() { return S; }, get rc() { return rc; }, get mode() { return mode; }, get asked() { return asked; }, set spd(v) { spd = v; } };
+  window.__ek = { get S3() { return Scene3D; }, get S() { return S; }, get rc() { return rc; }, get mode() { return mode; }, get asked() { return asked; }, set spd(v) { spd = v; } };
 })();

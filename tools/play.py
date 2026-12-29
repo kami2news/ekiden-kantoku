@@ -1,12 +1,12 @@
 import sys
 from playwright.sync_api import sync_playwright
 w,h,tag,years,style=int(sys.argv[1]),int(sys.argv[2]),sys.argv[3],int(sys.argv[4]),int(sys.argv[5]) if len(sys.argv)>5 else 0
-mob=w<920
+mob=w<920;G3='3d' in sys.argv
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] if G3 else ['--no-sandbox'])
     c=b.new_context(viewport={'width':w,'height':h},has_touch=mob,is_mobile=mob,color_scheme=sys.argv[6] if len(sys.argv)>6 else 'light');pg=c.new_page();errs=[]
     pg.on('pageerror',lambda e:errs.append(str(e)));pg.on('console',lambda m:errs.append(m.text) if m.type=='error' and 'ERR_' not in m.text else None)
-    pg.goto('file://'+__import__('os').path.abspath(__import__('os').path.join(__import__('os').path.dirname(__file__),'..','index.html'))+'');pg.wait_for_timeout(600)
+    pg.goto('file://'+__import__('os').path.abspath(__import__('os').path.join(__import__('os').path.dirname(__file__),'..','index.html'))+'');pg.wait_for_timeout(600);pg.evaluate("g=>{localStorage.setItem('ekiden-kantoku-opt',JSON.stringify({gfx:g?'3d':'2d',cam:'auto'}))}",G3);pg.reload();pg.wait_for_timeout(9000 if G3 else 500)
     n=[0]
     def shot(x):
         n[0]+=1;pg.screenshot(path=f'/tmp/{tag}_{n[0]:02d}_{x}.png')

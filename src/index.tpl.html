@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html lang="ja" data-kg1="ekiden" data-kg1-shape="sharp" data-kg1-surface="ledger" data-kg1-select="ink" data-kg1-heading="rule" data-kg1-display="gothic" data-kg1-hud="solid" data-kg1-density="cozy" data-kg1-motion="calm">
-<!-- 駅伝監督 v1.0（2026-12-29）
+<!-- 駅伝監督 v2.0（2026-12-30）
   変更履歴
+  v2.0 2026-12-30 場面を 3D（three.js）に作り替え。選手・町・海・山・観客・車、影と光、中継カメラの切り替え。軽い絵（2D）も残す
   v1.0 2026-12-29 初版：育成（4〜12 月）・予選会・区間配置・当日変更・往路と復路の指揮・卒業と勧誘
-  元のファイルは src/（engine.js 計算・scene.js 絵・ui.js 画面・style.css）。python3 build.py でこの 1 ファイルにまとめる。
+  元のファイルは src/（engine.js 計算・scene3d.js・body3d.js・world3d.js 3D の絵・scene2d.js 軽い絵・ui.js 画面・style.css）。python3 build.py でこの 1 ファイルにまとめる。
   画面の決まりは KG1（https://github.com/kami2news/kg1-game-design）。遊び：sharp・ledger・ink・rule・gothic・solid・cozy・calm -->
 <head>
 <meta charset="utf-8">
@@ -21,6 +22,7 @@
 <div id="game">
   <canvas id="cv" role="img" aria-label="走る選手"></canvas>
   <header id="band"></header>
+  <div id="cams" class="kg1-camseg" role="group" aria-label="カメラ" hidden></div>
   <nav id="rail" aria-label="道具"></nav>
   <section id="win" hidden><header id="winh"></header><div id="winb"></div></section>
   <section id="rank" aria-label="総合順位" hidden></section>
