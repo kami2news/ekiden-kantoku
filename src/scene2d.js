@@ -24,7 +24,7 @@ const Scene2D = (() => {
     for (let i = 0; i < 6; i++) { const x = ((i * 317 + 90 - scroll * .012 * (1 + i % 3 * .3)) % (W + 420) + W + 420) % (W + 420) - 210, y = H * (.08 + (i * 37 % 23) / 100), w2 = 90 + i * 23 % 80; cx.beginPath(); cx.ellipse(x, y, w2, 9 + i % 3 * 3, 0, 0, TAU); cx.ellipse(x + w2 * .3, y - 9, w2 * .45, 11, 0, 0, TAU); cx.fill(); }
   };
   /* ---- 遠景 ---- */
-  const BD = { city: ["skyline"], town: ["hills"], bridge: ["skyline"], sea: ["fuji", "sea"], seabridge: ["fuji", "sea"], pine: ["hills", "sea"], hill: ["hills"], onsen: ["mts"], mountain: ["mts"], summit: ["fuji", "mts"], lake: ["fuji", "lakeside"], campus: ["hills"], camp: ["mts"] };
+  const BD = { city: ["skyline"], town: ["hills"], bridge: ["skyline"], sea: ["fuji", "sea"], seabridge: ["fuji", "sea"], pine: ["hills", "sea"], hill: ["hills"], onsen: ["mts"], mountain: ["mts"], summit: ["fuji", "mts"], lake: ["fuji", "lakeside"], campus: ["hills"], stadium: ["hills"], camp: ["mts"] };
   const hor = () => H * .58;
   const RH = () => Math.min(H * .34, W * .5);
   const range = (f, base, amp, k, spd, off) => { const o = scroll * spd + off; cx.beginPath(); cx.moveTo(0, H); for (let x = 0; x <= W + 12; x += 12) { const u = (x + o) / k; cx.lineTo(x, base - amp * (.55 + .28 * Math.sin(u) + .17 * Math.sin(u * 2.3 + 1.3) + .08 * Math.sin(u * 5.1))); } cx.lineTo(W, H); cx.closePath(); cx.fillStyle = f; cx.fill(); };
@@ -128,7 +128,7 @@ const Scene2D = (() => {
     const rh = RH(), roadY = H * (W < 600 ? .75 : .765) - (v.lift || 0), mx = W * (v.mx || (W < 600 ? .34 : .36));
     cx.save(); cx.translate(mx, roadY); cx.rotate(ang); cx.translate(-mx, -roadY);
     const X0 = -W * .3, WW = W * 1.6, br = v.land === "bridge" || v.land === "seabridge";
-    const ground = { city: "#c7c6bf", town: "#bfc2ab", bridge: "#b9bfc0", seabridge: "#b9bfc0", sea: "#d8cba4", pine: "#b7b98a", hill: "#a9b58c", onsen: "#a8ab90", mountain: "#8fa17c", summit: "#b9ad7c", lake: "#a9b28d", campus: "#9dbb77", camp: "#8fb06c" }[v.land] || "#b8bda6";
+    const ground = { city: "#c7c6bf", town: "#bfc2ab", bridge: "#b9bfc0", seabridge: "#b9bfc0", sea: "#d8cba4", pine: "#b7b98a", hill: "#a9b58c", onsen: "#a8ab90", mountain: "#8fa17c", summit: "#b9ad7c", lake: "#a9b28d", campus: "#9dbb77", stadium: "#8fb86a", camp: "#8fb06c" }[v.land] || "#b8bda6";
     const gy = roadY - rh * .56;
     if (!br) rect(X0, gy, WW, H * 1.4, v.snow ? "#eef3f5" : ground); else { rect(X0, gy, WW, rh * .3, "#c3cacb"); cx.fillStyle = "#93a3a8"; for (let i = 0; i < 30; i++) { const x = ((i * 90 - scroll * .8) % (WW) + WW) % WW + X0; cx.fillRect(x, gy - rh * .28, 5, rh * .28); } rect(X0, gy - rh * .3, WW, 5, "#93a3a8"); rect(X0, gy - rh * .16, WW, 3, "#93a3a8"); }
     /* 建物と木 */
@@ -136,9 +136,9 @@ const Scene2D = (() => {
     /* 歩道と観客 */
     if (!br) rect(X0, gy, WW, rh * .1, v.snow ? "#e3e9ec" : v.land === "mountain" || v.land === "campus" || v.land === "camp" ? shade(ground.length === 7 ? ground : "#99aa88", -.08) : "#cfcdc4");
     if (v.crowd > 0) { cx.save(); cx.translate(-W * .15, 0); strip("crowd", .8, gy + rh * .12, x => ({ x, gap: 13 + rr() * 16 + (rr() > v.crowd ? 90 + rr() * 240 : 0), c: pickc(crowdCols), i: Math.floor(rr() * 12), s: .5 + rr() * .1 }), (o, x, y) => person(x, y, rh * o.s, o.c, o.i, v.reduced ? 0 : 1)); cx.restore(); }
-    if (!br && v.land !== "campus" && v.land !== "camp") { cx.fillStyle = "#e9edee"; cx.fillRect(X0, gy + rh * .13, WW, rh * .035); for (let i = 0; i < 40; i++) { const x = ((i * 70 - scroll * .9) % WW + WW) % WW + X0; cx.fillStyle = "#aeb8bb"; cx.fillRect(x, gy + rh * .13, 4, rh * .11); } }
+    if (!br && v.land !== "campus" && v.land !== "camp" && v.land !== "stadium") { cx.fillStyle = "#e9edee"; cx.fillRect(X0, gy + rh * .13, WW, rh * .035); for (let i = 0; i < 40; i++) { const x = ((i * 70 - scroll * .9) % WW + WW) % WW + X0; cx.fillStyle = "#aeb8bb"; cx.fillRect(x, gy + rh * .13, 4, rh * .11); } }
     /* 路面 */
-    const ry = gy + rh * .24, dirt = v.land === "campus" || v.land === "camp"; rect(X0, ry, WW, H, dirt ? "#c79a72" : v.weather === "小雨" ? "#5c666b" : "#70787c"); rect(X0, ry, WW, 3, dirt ? "#e6cdb2" : "#e8ecec");
+    const ry = gy + rh * .24, dirt = v.land === "campus" || v.land === "camp" || v.land === "stadium"; rect(X0, ry, WW, H, dirt ? "#c79a72" : v.weather === "小雨" ? "#5c666b" : "#70787c"); rect(X0, ry, WW, 3, dirt ? "#e6cdb2" : "#e8ecec");
     if (v.weather === "小雨") { cx.fillStyle = "rgba(210,226,232,.2)"; for (let i = 0; i < 12; i++) { const x = ((i * 190 - scroll) % WW + WW) % WW + X0; cx.beginPath(); cx.ellipse(x, ry + rh * (.3 + i % 4 * .22), 60, 5, 0, 0, TAU); cx.fill(); } }
     cx.fillStyle = dirt ? "rgba(255,255,255,.75)" : "#eef1f0"; const ly = roadY + rh * .36; if (dirt) { cx.fillRect(X0, ly, WW, 4); cx.fillRect(X0, ly - rh * .5, WW, 3); } else for (let i = 0; i < 16; i++) { const x = ((i * 170 - scroll) % (WW) + WW) % WW + X0; poly([[x, ly], [x + 86, ly], [x + 82, ly + 7], [x - 5, ly + 7]], "#eef1f0"); }
     /* 中継所・ゴール */
