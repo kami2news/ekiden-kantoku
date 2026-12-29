@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="ja" data-kg1="ekiden" data-kg1-shape="sharp" data-kg1-surface="ledger" data-kg1-select="ink" data-kg1-heading="rule" data-kg1-display="gothic" data-kg1-hud="solid" data-kg1-density="cozy" data-kg1-motion="calm">
+<!-- 駅伝監督 v1.0（2026-12-29）
+  変更履歴
+  v1.0 2026-12-29 初版：育成（4〜12 月）・予選会・区間配置・当日変更・往路と復路の指揮・卒業と勧誘
+  元のファイルは src/（engine.js 計算・scene.js 絵・ui.js 画面・style.css）。python3 build.py でこの 1 ファイルにまとめる。
+  画面の決まりは KG1（https://github.com/kami2news/kg1-game-design）。遊び：sharp・ledger・ink・rule・gothic・solid・cozy・calm -->
+<head>
+<meta charset="utf-8">
+<title>駅伝監督</title>
+<meta name="claude:search" content="架空の大学の監督になり、選手を 1 年育てて 10 区間 217.1 km の往復駅伝に挑む日本語のシミュレーションゲーム。月ごとの練習、区間の配置、当日変更、運営管理車からの声かけを決め、横から見た選手が街・海・山を走る場面を見守る。駅伝ゲーム、スポーツ経営ゲーム。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12302a">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
+<style>
+/* KG1 tokens（色以外） */
+:root {
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 22px;
+  --space-8: 32px;
+  --space-9: 44px;
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-sheet: 8px;
+  --radius-pill: 999px;
+  --tap-touch: 44px;
+  --tap-pointer: 40px;
+  --tap-overlay: 36px;
+  --rail-width: 184px;
+  --panel-width: clamp(400px, 31vw, 580px);
+  --bp-phone: 599px;
+  --bp-tablet: 919px;
+  --bp-wide: 1100px;
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-toast: 2600ms;
+  --dur-scene: 2500ms;
+  --font-display: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
+  --font-body: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
+  --font-num: 'Barlow Semi Condensed', 'Zen Kaku Gothic New', 'Hiragino Sans', system-ui, sans-serif;
+}
+
+.t-title { font-family: var(--font-display); font-size: 44px; line-height: 1.15; font-weight: 900; letter-spacing: 0.01em; }
+.t-sheet { font-family: var(--font-display); font-size: 21px; line-height: 1.35; font-weight: 700; }
+.t-name { font-family: var(--font-display); font-size: 18px; line-height: 1.3; font-weight: 700; letter-spacing: 0.02em; }
+.t-body { font-family: var(--font-body); font-size: 14px; line-height: 1.6; font-weight: 400; letter-spacing: 0.01em; }
+.t-strong { font-family: var(--font-body); font-size: 15px; line-height: 1.5; font-weight: 700; }
+.t-section { font-family: var(--font-body); font-size: 12.5px; line-height: 1.4; font-weight: 700; letter-spacing: 0.02em; }
+.t-label { font-family: var(--font-body); font-size: 11.5px; line-height: 1.35; font-weight: 700; }
+.t-small { font-family: var(--font-body); font-size: 12px; line-height: 1.55; font-weight: 400; }
+.n-hero { font-family: var(--font-num); font-size: 26px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums lining-nums; }
+.n-kpi { font-family: var(--font-num); font-size: 22px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums lining-nums; }
+.n-tile { font-family: var(--font-num); font-size: 19px; line-height: 1.25; font-weight: 600; font-variant-numeric: tabular-nums lining-nums; }
+.n-cell { font-family: var(--font-num); font-size: 16px; line-height: 1.35; font-weight: 600; font-variant-numeric: tabular-nums lining-nums; }
+
+/* KG1 部品のスタイル v0.3（2026-12-02）
+   tokens.css の後に読み込む。単一 HTML のゲームでは、tokens.css とこのファイルを <style> にそのまま貼る。
+   クラスは kg1- で始める。状態は aria 属性で表す（aria-pressed / aria-selected / aria-checked / aria-current）。 */
+
+/* ===== 遊びの変数 / Play variables =====
+   部品はここの変数を通して形・選択・面を決める。ゲームごとに <html> の data-kg1-* で差し替える（play.md）。
+   土台（色の役割・文字の大きさ・操作の大きさ・コントラスト）はここでは変えない。 */
+:root {
+  --kg1-r-ctl: var(--radius-sm); --kg1-r-chip: var(--radius-xs); --kg1-r-card: var(--radius-md);
+  --kg1-r-view: var(--radius-lg); --kg1-r-sheet: var(--radius-sheet); --kg1-r-float: var(--radius-pill);
+  --kg1-sel-bg: var(--ink); --kg1-sel-fg: var(--bg); --kg1-sel-ring: none; --kg1-sel-line: var(--ink);
+  --kg1-pri-bg: var(--ink); --kg1-pri-fg: var(--bg);
+  --kg1-hud: var(--hud-surface); --kg1-hud-blur: blur(10px);
+  --kg1-row-pad: 12px; --kg1-press: translateY(1px); --kg1-ease: ease-out;
+}
+/* 形 / shape：sharp（角ばる）・soft（標準）・round（丸い） */
+[data-kg1-shape="sharp"] { --kg1-r-ctl: 2px; --kg1-r-chip: 2px; --kg1-r-card: 3px; --kg1-r-view: 4px; --kg1-r-sheet: 4px; --kg1-r-float: 4px; }
+[data-kg1-shape="round"] { --kg1-r-ctl: 10px; --kg1-r-chip: 999px; --kg1-r-card: 14px; --kg1-r-view: 18px; --kg1-r-sheet: 20px; --kg1-r-float: 999px; }
+/* 選択 / select：ink（墨で塗る・標準）・accent（操作色で塗る）・outline（2px の墨の枠と太字） */
+[data-kg1-select="accent"] { --kg1-sel-bg: var(--accent); --kg1-sel-fg: var(--accent-ink); --kg1-sel-line: var(--accent); --kg1-pri-bg: var(--accent); --kg1-pri-fg: var(--accent-ink); }
+[data-kg1-select="outline"] { --kg1-sel-bg: var(--surface); --kg1-sel-fg: var(--ink); --kg1-sel-ring: inset 0 0 0 2px var(--ink); }
+/* 情景に重ねる面 / hud：glass（すりガラス・標準）・solid（不透明） */
+[data-kg1-hud="solid"] { --kg1-hud: var(--surface); --kg1-hud-blur: none; }
+/* 密度 / density：cozy（標準）・compact（行の余白を詰める。操作の高さは土台のまま） */
+[data-kg1-density="compact"] { --kg1-row-pad: 8px; }
+/* 動き / motion：calm（標準）・lively（押すと縮む・はずむ出方） */
+[data-kg1-motion="lively"] { --kg1-press: scale(.96); --kg1-ease: cubic-bezier(.34, 1.56, .64, 1); }
+/* 題字 / display：gothic（標準）・maru（丸ゴシック）・mincho（明朝）・pixel（ドット）。本文と数字は変えない */
+[data-kg1-display="maru"] { --font-display: 'Zen Maru Gothic', 'Zen Kaku Gothic New', 'Hiragino Maru Gothic ProN', sans-serif; }
+[data-kg1-display="mincho"] { --font-display: 'Shippori Mincho B1', 'Hiragino Mincho ProN', 'Yu Mincho', serif; }
+[data-kg1-display="pixel"] { --font-display: 'DotGothic16', 'Zen Kaku Gothic New', monospace; }
+
+/* ===== 土台 ===== */
+.kg1, .kg1 *, .kg1 *::before, .kg1 *::after { box-sizing: border-box; }
+.kg1 { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.6; letter-spacing: .01em; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+.kg1 button, .kg1 input, .kg1 select, .kg1 textarea { font: inherit; color: inherit; }
+:where(.kg1) :where(h1, h2, h3, p) { margin: 0; }
+.kg1 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kg1-num { font-family: var(--font-num); font-variant-numeric: tabular-nums lining-nums; }
+.kg1-muted { color: var(--muted); }
+.kg1-small { font-size: 12px; line-height: 1.55; color: var(--muted); }
+.kg1-up { color: var(--good); } .kg1-dn { color: var(--bad); }
+.kg1-vs { display: inline-block; width: 1px; height: .85em; background: currentColor; opacity: .3; margin: 0 .6em; vertical-align: -.08em; }
+.kg1-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ===== ボタン / Button ===== */
+.kg1-btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap-pointer); padding: 0 14px; border: 1px solid var(--control-line); border-radius: var(--kg1-r-ctl); background: transparent; color: var(--ink); font-weight: 700; font-size: 14px; line-height: 1.2; cursor: pointer; white-space: nowrap; transition: background var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast); }
+.kg1-btn:hover:not(:disabled) { border-color: var(--ink); }
+.kg1-btn:active:not(:disabled) { transform: var(--kg1-press); }
+.kg1-btn:disabled { opacity: .45; cursor: not-allowed; }
+.kg1-btn.is-primary { background: var(--kg1-pri-bg); color: var(--kg1-pri-fg); border-color: var(--kg1-pri-bg); }
+.kg1-btn.is-sig { background: var(--sig); color: var(--sig-ink); border-color: transparent; }
+.kg1-btn.is-quiet { border-color: transparent; }
+.kg1-btn.is-quiet:hover:not(:disabled) { background: var(--surface2); }
+.kg1-btn.is-wide { width: 100%; min-height: 48px; font-size: 15px; }
+.kg1-btn.is-cta { min-height: 48px; min-width: 260px; padding: 0 28px; border-radius: var(--kg1-r-float); background: var(--sig); color: var(--sig-ink); border-color: transparent; box-shadow: var(--shadow-float); font-size: 15px; }
+.kg1-btn small { font-weight: 500; opacity: .8; }
+@media (pointer: coarse) { .kg1-btn { min-height: var(--tap-touch); } }
+
+/* ===== セグメント / Segmented ===== */
+.kg1-seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--control-line); border-radius: var(--kg1-r-ctl); overflow: hidden; }
+.kg1-seg button { appearance: none; border: 0; background: transparent; color: var(--ink); min-height: var(--tap-pointer); padding: 0 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.kg1-seg button + button { border-left: 1px solid var(--control-line); }
+.kg1-seg button:hover:not([aria-pressed="true"]):not([aria-checked="true"]) { background: var(--surface2); }
+.kg1-seg button[aria-pressed="true"], .kg1-seg button[aria-checked="true"] { background: var(--kg1-sel-bg); color: var(--kg1-sel-fg); box-shadow: var(--kg1-sel-ring); font-weight: 700; }
+.kg1-seg.is-wide { display: flex; } .kg1-seg.is-wide button { flex: 1 1 0; }
+.kg1-seg .kg1-num { font-weight: 600; }
+@media (pointer: coarse) { .kg1-seg button { min-height: var(--tap-touch); } }
+
+/* ===== 上部 / TitleBar ===== */
+.kg1-titlebar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.kg1-mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--kg1-r-chip); background: var(--ink); color: var(--bg); font-family: var(--font-display); font-weight: 900; font-size: 18px; line-height: 1; }
+.kg1-titlebar .kg1-names { min-width: 0; flex: 1; }
+.kg1-name { font-family: var(--font-display); font-weight: 700; font-size: 18px; line-height: 1.3; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kg1-sub { font-size: 12px; color: var(--muted); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== 指標帯 / StatStrip ===== */
+.kg1-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); }
+.kg1-tile { min-width: 0; padding: 8px 12px; border-left: 1px solid var(--line); }
+.kg1-tile:first-child { border-left: 0; padding-left: 0; }
+.kg1-tile .k { font-size: 11.5px; font-weight: 500; color: var(--muted); line-height: 1.35; }
+.kg1-tile .v { font-family: var(--font-num); font-variant-numeric: tabular-nums lining-nums; font-weight: 600; font-size: 19px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kg1-tile .v.is-hero { font-size: 26px; letter-spacing: -.005em; }
+.kg1-tile .v.is-neg { color: var(--bad); }
+.kg1-tile .d { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kg1-tile .d.is-up { color: var(--good); } .kg1-tile .d.is-dn { color: var(--bad); }
+.kg1-tile .kg1-stars { color: var(--sig); font-size: 11px; letter-spacing: 0; margin-left: 4px; }
+
+/* ===== 分類の凡例 / CategoryLegend ===== */
+.kg1-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 12px; color: var(--muted); }
+.kg1-legend .lb { font-weight: 700; color: var(--ink); letter-spacing: .08em; font-size: 11px; }
+.kg1-cat { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.kg1-cat::before { content: ""; flex: none; width: 9px; height: 9px; background: currentColor; }
+.kg1-cat.c1::before { background: var(--cat-1); border-radius: 50%; }
+.kg1-cat.c2::before { background: var(--cat-2); border-radius: 1px; }
+.kg1-cat.c3::before { background: var(--cat-3); transform: rotate(45deg) scale(.86); }
+
+/* ===== 情景 / Viewer ===== */
+.kg1-viewer { position: relative; overflow: hidden; border-radius: var(--kg1-r-view); background: var(--surface2); isolation: isolate; }
+.kg1-viewer > canvas, .kg1-viewer > svg, .kg1-viewer > img, .kg1-viewer > .kg1-scene { display: block; width: 100%; height: clamp(220px, 40vh, 520px); object-fit: cover; }
+.kg1-scene > svg, .kg1-scene > canvas, .kg1-scene > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.kg1-viewer::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; border-radius: inherit; background: linear-gradient(to top, rgba(8,26,38,.34), rgba(8,26,38,0) 38%), radial-gradient(120% 90% at 50% 40%, rgba(0,0,0,0) 60%, rgba(8,26,38,.22) 100%); }
+/* 情景は絵なので明暗で変わらない。バッジは常に濃い地に白い文字にする */
+.kg1-badge { position: absolute; z-index: 2; top: 10px; display: inline-flex; align-items: center; gap: 0; padding: 4px 9px; border-radius: var(--kg1-r-chip); background: rgba(12,26,34,.88); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .02em; line-height: 1.4; }
+.kg1-badge.is-l { left: 10px; } .kg1-badge.is-r { right: 10px; }
+.kg1-badge.is-light { background: var(--hud-surface); color: var(--ink); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.kg1-badge .tg { color: #ffb48a; }
+.kg1-badge.is-light .tg { color: var(--sig); }
+.kg1-badge .mu { opacity: .62; font-weight: 600; }
+.kg1-scene-msg { position: absolute; z-index: 2; left: 50%; top: 12px; transform: translateX(-50%); max-width: 70%; padding: 5px 12px; border-radius: var(--kg1-r-chip); background: var(--kg1-hud); -webkit-backdrop-filter: var(--kg1-hud-blur); backdrop-filter: var(--kg1-hud-blur); color: var(--ink); font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kg1-viewer .kg1-tools { position: absolute; z-index: 2; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+.kg1-overbtn { appearance: none; min-height: var(--tap-overlay); padding: 0 12px; border: 0; border-radius: var(--kg1-r-ctl); background: var(--kg1-hud); -webkit-backdrop-filter: var(--kg1-hud-blur); backdrop-filter: var(--kg1-hud-blur); color: var(--ink); font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.kg1-overbtn[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+/* ===== 再生の帯 / PlayBar ===== */
+.kg1-play { display: inline-flex; align-items: center; gap: 6px; padding: 5px; border-radius: var(--kg1-r-float); background: var(--kg1-hud); -webkit-backdrop-filter: var(--kg1-hud-blur); backdrop-filter: var(--kg1-hud-blur); border: 1px solid color-mix(in srgb, var(--rule) 70%, transparent); box-shadow: var(--shadow-float); }
+.kg1-play .kg1-btn, .kg1-play .kg1-seg { border-radius: var(--kg1-r-float); min-height: 40px; }
+.kg1-play .kg1-btn { border-color: transparent; }
+.kg1-play .kg1-btn.is-primary { min-width: 104px; }
+.kg1-play .kg1-seg { border-color: var(--control-line); }
+.kg1-play .kg1-seg button { min-height: 38px; padding: 0 10px; font-family: var(--font-num); font-size: 13px; }
+.kg1-play .kg1-date { padding: 0 14px; font-family: var(--font-num); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ===== ナビ / NavRail・TabBar（同じ部品。PC は左の縦列、スマホは下のタブ） ===== */
+.kg1-nav { display: flex; gap: 2px; }
+.kg1-nav button { appearance: none; border: 0; background: transparent; color: var(--muted); cursor: pointer; display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 500; letter-spacing: .02em; }
+.kg1-nav svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.kg1-nav button[aria-selected="true"], .kg1-nav button[aria-current="page"] { color: var(--ink); font-weight: 700; }
+.kg1-nav.is-rail { flex-direction: column; width: var(--rail-width); }
+.kg1-nav.is-rail button { min-height: 46px; padding: 0 14px; border-radius: var(--kg1-r-card); text-align: left; }
+.kg1-nav.is-rail button:hover:not([aria-selected="true"]) { background: var(--surface2); color: var(--ink); }
+.kg1-nav.is-rail button[aria-selected="true"] { background: var(--kg1-sel-bg); color: var(--kg1-sel-fg); box-shadow: var(--kg1-sel-ring); }
+.kg1-nav.is-bar { justify-content: space-around; background: var(--bg); border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.kg1-nav.is-bar button { flex: 1 1 0; flex-direction: column; gap: 2px; min-height: 54px; padding: 6px 2px 4px; font-size: 11.5px; border-top: 2px solid transparent; justify-content: center; }
+.kg1-nav.is-bar svg { width: 21px; height: 21px; }
+.kg1-nav.is-bar button[aria-selected="true"] { border-top-color: var(--accent); }
+
+/* ===== タブ / Tabs と サブタブ / SubTabs ===== */
+.kg1-tabs { display: flex; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--rule); }
+.kg1-tabs::-webkit-scrollbar { display: none; }
+.kg1-tabs button { appearance: none; flex: none; border: 0; background: transparent; color: var(--muted); min-height: 44px; padding: 0 14px; font-weight: 500; letter-spacing: .02em; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; white-space: nowrap; }
+.kg1-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--accent); }
+.kg1-subtabs { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.kg1-subtabs::-webkit-scrollbar { display: none; }
+.kg1-subtabs button { appearance: none; flex: none; border: 0; background: transparent; color: var(--muted); min-height: 40px; padding: 0; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; white-space: nowrap; }
+.kg1-subtabs button[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+
+/* ===== 小見出し / SectionHeading ===== */
+.kg1-h { font-family: var(--font-body); font-size: 12.5px; font-weight: 700; color: var(--muted); letter-spacing: .02em; line-height: 1.4; margin: 22px 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--ink); display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.kg1-h:first-child { margin-top: 4px; }
+.kg1-h .aside { font-weight: 500; font-size: 12px; }
+
+/* ===== 台帳の行 / Row（枠のカードの代わりに罫線で区切る） ===== */
+.kg1-row { padding: var(--kg1-row-pad) 0; border-top: 1px solid var(--line); }
+.kg1-h + .kg1-row, .kg1-row:first-child { border-top: 0; }
+
+/* ===== 指標カード / KpiCard ===== */
+.kg1-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 920px) { .kg1-kpis.is-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.kg1-kpi { min-width: 0; padding: 9px 11px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--kg1-r-card); }
+.kg1-kpi.is-wide { grid-column: 1 / -1; }
+.kg1-kpi .kl { font-size: 11.5px; font-weight: 700; color: var(--muted); line-height: 1.35; }
+.kg1-kpi .kv { margin-top: 2px; font-family: var(--font-num); font-variant-numeric: tabular-nums lining-nums; font-size: 22px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.kg1-kpi .kv small { margin-left: 3px; font-family: var(--font-body); font-size: 12px; font-weight: 600; color: var(--muted); }
+.kg1-kpi.is-neg .kv { color: var(--bad); }
+.kg1-kpi .ks { margin-top: 3px; font-size: 11.5px; color: var(--muted); }
+.kg1-kpi .kg1-spark { display: block; width: 100%; height: 28px; margin-top: 4px; }
+.kg1-spark polyline { fill: none; stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.kg1-spark polygon { fill: var(--ink); opacity: .07; }
+
+/* ===== メーター / Meter・Gauge ===== */
+.kg1-meter { height: 4px; background: var(--line); overflow: hidden; }
+.kg1-meter > i { display: block; height: 100%; background: var(--accent); }
+.kg1-meter.is-good > i { background: var(--good); }
+.kg1-meter.is-warn > i { background: var(--warn); }
+.kg1-meter.is-bad > i { background: var(--bad); }
+.kg1-gauge { position: relative; height: 8px; margin-top: 10px; border-radius: 4px; background: var(--line); }
+.kg1-gauge > i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.kg1-gauge > i.is-full { background: var(--sig); }
+.kg1-gauge > b { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--ink); }
+
+/* ===== 段階の目盛り / Pips ===== */
+.kg1-pips { display: inline-flex; gap: 2px; vertical-align: middle; }
+.kg1-pips i { width: 8px; height: 8px; border-radius: 1px; background: var(--line); }
+.kg1-pips i.on { background: var(--ink); }
+
+/* ===== チップ / Chip ===== */
+.kg1-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.kg1-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 8px; border-radius: var(--kg1-r-chip); background: var(--surface2); font-size: 12px; line-height: 1.6; white-space: nowrap; }
+.kg1-chip b { font-family: var(--font-num); font-weight: 600; font-variant-numeric: tabular-nums; }
+.kg1-chip.is-sig { background: color-mix(in srgb, var(--sig) 14%, var(--surface)); color: var(--ink); }
+.kg1-chip.is-sig::before { content: "!"; font-weight: 900; color: var(--sig); }
+
+/* ===== キーと値 / KeyValue ===== */
+.kg1-kv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 14px; margin: 0; }
+.kg1-kv.is-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 599px) { .kg1-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kg1-kv > div { min-width: 0; }
+.kg1-kv dt { font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+.kg1-kv dd { margin: 0; font-family: var(--font-num); font-variant-numeric: tabular-nums lining-nums; font-weight: 600; font-size: 16px; line-height: 1.35; white-space: nowrap; }
+
+/* ===== 収支表 / Ledger ===== */
+.kg1-ledger { width: 100%; border-collapse: collapse; font-size: 14px; }
+.kg1-ledger caption { text-align: left; font-size: 12px; color: var(--muted); padding-bottom: 4px; }
+.kg1-ledger th { text-align: left; font-size: 12px; font-weight: 700; color: var(--muted); padding: 4px 0; border-bottom: 1px solid var(--ink); }
+.kg1-ledger th:not(:first-child), .kg1-ledger td:not(:first-child) { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums lining-nums; padding-left: 12px; white-space: nowrap; }
+.kg1-ledger td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.kg1-ledger td.is-pos { color: var(--good); } .kg1-ledger td.is-neg { color: var(--bad); }
+.kg1-ledger tr.is-total td { font-weight: 700; border-bottom: 0; border-top: 2px solid var(--ink); padding-top: 8px; }
+.kg1-ledger tr.is-sub td:first-child { padding-left: 1em; color: var(--muted); }
+
+/* ===== 簡易グラフ / Chart ===== */
+.kg1-chart { display: block; width: 100%; max-width: 640px; height: auto; overflow: visible; font-family: var(--font-num); }
+.kg1-chart text { fill: var(--muted); font-size: 10px; }
+.kg1-chart .ax { stroke: var(--line); stroke-width: 1; }
+.kg1-chart .zero { stroke: var(--ink); stroke-width: 1; }
+.kg1-chart .bar { fill: var(--accent); opacity: .55; }
+.kg1-chart .bar.is-neg { fill: var(--bad); opacity: .7; }
+.kg1-chart .ln { fill: none; stroke: var(--ink); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.kg1-chart .ln.is-2 { stroke: var(--accent); stroke-dasharray: 4 3; }
+.kg1-chart .ar { fill: var(--ink); opacity: .07; }
+.kg1-chart .mk { fill: var(--sig); }
+.kg1-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.kg1-chart-legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--ink); vertical-align: middle; margin-right: 5px; }
+.kg1-chart-legend i.is-2 { border-top: 2px dashed var(--accent); }
+.kg1-chart-legend i.is-bar { height: 8px; border: 0; background: var(--accent); opacity: .55; }
+
+/* ===== 記録 / Log ===== */
+.kg1-log { list-style: none; margin: 0; padding: 0; }
+.kg1-log li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px; padding: calc(var(--kg1-row-pad) - 4px) 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.55; }
+.kg1-log .dd { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); padding-top: 1px; }
+.kg1-log li.is-good .t::before { content: "▲ "; color: var(--good); font-size: 10px; }
+.kg1-log li.is-bad .t::before { content: "▼ "; color: var(--bad); font-size: 10px; }
+.kg1-log li.is-event .t { font-weight: 700; }
+
+/* ===== 今日のひと手 / TodoItem ===== */
+.kg1-todo { display: flex; flex-direction: column; }
+.kg1-todo .td { display: flex; align-items: center; gap: 12px; padding: calc(var(--kg1-row-pad) - 3px) 0; border-top: 1px solid var(--line); }
+.kg1-todo .td:first-child { border-top: 0; }
+.kg1-todo .td::before { content: ""; flex: none; align-self: stretch; width: 4px; border-radius: 2px; background: var(--sig); }
+.kg1-todo .td span { flex: 1; min-width: 0; font-size: 14px; line-height: 1.55; }
+.kg1-todo .td .kg1-btn { flex: none; }
+.kg1-todo .td.is-done { opacity: .55; } .kg1-todo .td.is-done::before { background: var(--line); }
+.kg1-todo .td.is-done span { text-decoration: line-through; }
+
+/* ===== 値の調整 / SliderRow ===== */
+.kg1-slider { padding: calc(var(--kg1-row-pad) - 2px) 0; }
+.kg1-slider .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.kg1-slider label { font-weight: 700; font-size: 14px; }
+.kg1-slider output { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 15px; white-space: nowrap; }
+.kg1-slider input[type=range] { width: 100%; margin: 8px 0 4px; accent-color: var(--ink); min-height: 28px; }
+.kg1-slider .hint { font-size: 12px; color: var(--muted); line-height: 1.55; }
+
+/* ===== 施設の行 / FacilityRow ===== */
+.kg1-fac { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: var(--kg1-row-pad) 0; border-top: 1px solid var(--line); }
+.kg1-fac:first-child { border-top: 0; }
+.kg1-fac .bd { grid-row: span 2; display: grid; place-items: center; width: 44px; height: 44px; border: 1.5px solid var(--ink); border-radius: var(--kg1-r-card); font-family: var(--font-display); font-weight: 900; font-size: 19px; line-height: 1; }
+.kg1-fac .nm { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; font-weight: 700; font-size: 15px; line-height: 1.35; }
+.kg1-fac .nm .lv { font-family: var(--font-num); font-weight: 600; font-size: 12px; color: var(--muted); }
+.kg1-fac .ef { grid-column: 2; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.kg1-fac .ef b { color: var(--ink); font-family: var(--font-num); font-weight: 600; }
+.kg1-fac .buy { grid-column: 3; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: center; }
+.kg1-fac .buy small { font-family: var(--font-num); font-size: 11.5px; color: var(--muted); }
+
+/* ===== シート・モーダル / Sheet ===== */
+.kg1-overlay { position: fixed; inset: 0; z-index: 80; display: grid; align-items: end; justify-items: center; background: var(--scrim); }
+.kg1-overlay[hidden] { display: none; }
+@media (min-width: 700px) { .kg1-overlay { align-items: center; padding: 24px; } }
+.kg1-sheet { width: min(580px, 100%); max-height: 90vh; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 18px max(18px, env(safe-area-inset-right, 0px)) calc(18px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); background: var(--surface); color: var(--ink); border-radius: var(--kg1-r-sheet) var(--kg1-r-sheet) 0 0; box-shadow: var(--shadow-sheet); }
+@media (min-width: 700px) { .kg1-sheet { border-radius: var(--kg1-r-sheet); box-shadow: var(--shadow-modal); } }
+.kg1-sheet .eyebrow { font-size: 12px; font-weight: 500; letter-spacing: .02em; color: var(--muted); }
+.kg1-sheet .eyebrow.is-sig { color: var(--sig); font-weight: 700; }
+.kg1-sheet h2 { font-family: var(--font-display); font-size: 21px; font-weight: 700; line-height: 1.35; text-wrap: balance; }
+.kg1-sheet .lead { font-size: 14px; line-height: 1.7; }
+.kg1-sheet .foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.kg1-choices { display: flex; flex-direction: column; gap: 8px; }
+.kg1-choice { appearance: none; display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 56px; padding: 10px 12px; text-align: left; background: transparent; border: 1px solid var(--control-line); border-radius: var(--kg1-r-ctl); cursor: pointer; }
+.kg1-choice:hover:not(:disabled) { border-color: var(--ink); background: var(--surface2); }
+.kg1-choice:disabled { opacity: .5; cursor: not-allowed; }
+.kg1-choice b { font-size: 15px; font-weight: 700; line-height: 1.4; }
+.kg1-choice span { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.kg1-choice .cost { font-family: var(--font-num); font-weight: 600; color: var(--ink); }
+
+/* ===== スマホの下のシートのつまみ / SheetGrip ===== */
+.kg1-grip { display: flex; justify-content: center; align-items: center; width: 100%; height: 22px; border: 0; background: transparent; cursor: grab; touch-action: none; }
+.kg1-grip::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--rule); }
+
+/* ===== トースト / Toast ===== */
+.kg1-toast { position: fixed; z-index: 90; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); max-width: calc(100% - 32px); padding: 9px 16px; border-radius: var(--kg1-r-ctl); background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 700; line-height: 1.5; text-align: center; box-shadow: var(--shadow-float); pointer-events: none; animation: kg1-in var(--dur-base) var(--kg1-ease); }
+.kg1-toast[hidden] { display: none; }
+@keyframes kg1-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* ===== 入力欄 / Field ===== */
+.kg1-field { display: flex; flex-direction: column; gap: 6px; }
+.kg1-field label, .kg1-field .lb { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
+.kg1-field input[type=text], .kg1-field select { min-height: 44px; padding: 0 12px; border: 1px solid var(--control-line); border-radius: var(--kg1-r-ctl); background: transparent; font-size: 16px; }
+.kg1-field .hint { font-size: 12px; color: var(--muted); }
+
+/* ===== 開始画面の選択カード / PickCard ===== */
+.kg1-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.kg1-pick { appearance: none; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; text-align: left; background: transparent; border: 1px solid var(--control-line); border-radius: var(--kg1-r-ctl); cursor: pointer; }
+.kg1-pick:hover { border-color: var(--ink); }
+.kg1-pick[aria-checked="true"] { border-color: var(--kg1-sel-line); box-shadow: inset 0 0 0 1px var(--kg1-sel-line); background: var(--surface); }
+.kg1-pick .t1 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.kg1-pick .t1 b { font-size: 15px; } .kg1-pick .t1 span { font-size: 11.5px; color: var(--muted); }
+.kg1-pick .t2 { font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+.kg1-pick .t3 { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 11.5px; color: var(--muted); }
+.kg1-pick .t3 .amt { margin-left: auto; font-family: var(--font-num); font-weight: 700; color: var(--ink); font-size: 13px; }
+
+/* ===== 開始画面 / StartScreen ===== */
+.kg1-start { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 56px; max-width: 1180px; margin: 0 auto; padding: 32px 32px 40px; }
+.kg1-start .ridge { display: block; width: 100%; height: 28px; stroke: var(--muted); fill: none; stroke-width: 1.2; }
+.kg1-start .ttl { font-family: var(--font-display); font-size: 44px; font-weight: 900; line-height: 1.15; letter-spacing: .01em; margin: 6px 0 10px; }
+.kg1-start .lead { color: var(--muted); font-size: 14px; line-height: 1.75; }
+.kg1-start .side { display: flex; flex-direction: column; gap: 18px; }
+.kg1-start .side .grow { flex: 1; }
+.kg1-start .main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.kg1-karte { border-top: 1px solid var(--ink); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.kg1-karte .k-h { display: flex; justify-content: space-between; align-items: baseline; }
+.kg1-karte .k-h b { font-size: 18px; } .kg1-karte .k-h span { font-size: 12px; color: var(--muted); }
+.kg1-karte .k-m { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 4px 12px; font-size: 12.5px; color: var(--muted); align-items: center; }
+.kg1-karte .k-c { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--line); padding-top: 10px; font-size: 12.5px; color: var(--muted); }
+.kg1-karte .k-c b { font-family: var(--font-num); font-size: 20px; color: var(--ink); }
+@media (max-width: 919px) { .kg1-start { grid-template-columns: 1fr; gap: 24px; padding: 20px 16px calc(24px + env(safe-area-inset-bottom, 0px)); } .kg1-start .ttl { font-size: 34px; } }
+
+/* ===== 3D の画面表示 / HUD3D ===== */
+.kg1-glass { background: var(--kg1-hud); -webkit-backdrop-filter: var(--kg1-hud-blur); backdrop-filter: var(--kg1-hud-blur); border: 1px solid color-mix(in srgb, var(--rule) 60%, transparent); border-radius: var(--kg1-r-card); box-shadow: var(--shadow-float); padding: 12px 14px; color: var(--ink); }
+.kg1-camseg { position: absolute; z-index: 3; left: 50%; top: 10px; transform: translateX(-50%); display: flex; border-radius: var(--kg1-r-card); overflow: hidden; background: var(--kg1-hud); -webkit-backdrop-filter: var(--kg1-hud-blur); backdrop-filter: var(--kg1-hud-blur); box-shadow: 0 4px 16px rgba(8,24,34,.2); }
+.kg1-camseg button { appearance: none; min-height: var(--tap-overlay); padding: 0 12px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.kg1-camseg button:first-child { border-left: 0; }
+.kg1-camseg button[aria-pressed="true"] { background: var(--kg1-sel-bg); color: var(--kg1-sel-fg); box-shadow: var(--kg1-sel-ring); font-weight: 700; }
+.kg1-hint3d { position: absolute; z-index: 3; left: 50%; bottom: 74px; transform: translateX(-50%); padding: 7px 12px; border-radius: var(--kg1-r-card); background: rgba(16,24,32,.78); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: #f2f5f8; font-size: 12.5px; line-height: 1.45; white-space: nowrap; pointer-events: none; transition: opacity .5s; }
+.kg1-hint3d b { color: #fff; }
+.kg1-hint3d.is-off { opacity: 0; }
+.kg1-viewer.is-big { position: fixed !important; inset: 16px; z-index: 60; box-shadow: 0 0 0 100vmax rgba(6,14,22,.55), var(--shadow-modal); }
+.kg1-viewer.is-big > canvas, .kg1-viewer.is-big > .kg1-scene { height: 100%; }
+
+/* ===== 画面の骨組み / GameShell ===== */
+.kg1-shell { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 24px; min-height: 100vh; min-height: 100dvh; }
+.kg1-shell > header { display: flex; flex-direction: column; gap: 10px; }
+.kg1-shell .kg1-controls { display: flex; justify-content: center; margin-top: -34px; position: relative; z-index: 4; }
+.kg1-shell .kg1-panel, .kg1-shell .kg1-dash { min-width: 0; }
+.kg1-shell .kg1-nav.is-rail { display: none; }
+.kg1-shell .kg1-nav.is-bar { position: sticky; bottom: 0; z-index: 7; margin: 0 -16px -24px; }
+@media (min-width: 920px) {
+  .kg1-shell { display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); gap: 12px 32px; padding: 14px 32px 0; max-width: 1360px; margin: 0 auto; }
+  .kg1-shell > header { grid-column: 1 / -1; }
+  .kg1-shell > .kg1-viewer { grid-column: 2; }
+  .kg1-shell .kg1-controls { grid-column: 2; }
+  .kg1-shell .kg1-nav.is-rail { display: flex; grid-column: 1; grid-row: 2 / 5; align-self: start; }
+  .kg1-shell .kg1-nav.is-bar { display: none; }
+  .kg1-shell .kg1-dash { grid-column: 2; }
+  .kg1-shell .kg1-panel { grid-column: 2; }
+}
+@media (min-width: 1100px) {
+  .kg1-shell { grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--panel-width); gap: 10px 24px; padding: 14px 22px 0; max-width: none; height: 100vh; height: 100dvh; overflow: hidden; }
+  .kg1-shell > header { display: grid; grid-template-columns: minmax(300px, auto) minmax(0, 1fr); align-items: start; gap: 10px 32px; }
+  .kg1-shell .kg1-dash { grid-row: 4; overflow-y: auto; min-height: 0; padding: 4px 4px 24px 0; }
+  .kg1-shell .kg1-panel { grid-column: 3; grid-row: 2 / 5; overflow-y: auto; min-height: 0; padding: 2px 6px 28px 24px; border-left: 1px solid var(--rule); }
+}
+@media (max-width: 599px) {
+  .kg1-shell { padding: 0 0 0; gap: 0; }
+  .kg1-shell > header { position: absolute; top: 0; left: 0; right: 0; z-index: 6; padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 24px; background: linear-gradient(to bottom, rgba(6,16,26,.74), rgba(6,16,26,.42) 62%, rgba(6,16,26,0)); color: var(--scene-ink); pointer-events: none; }
+  .kg1-shell > header button { pointer-events: auto; }
+  .kg1-shell > header .kg1-btn { min-height: 36px; color: #fff; border-color: rgba(255,255,255,.4); background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .kg1-shell > header .kg1-sub { color: rgba(255,255,255,.8); }
+  .kg1-shell > header .kg1-mark { background: rgba(255,255,255,.94); color: #0f1f2b; width: 30px; height: 30px; font-size: 15px; }
+  .kg1-shell > header .kg1-stats { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; border: 0; pointer-events: auto; }
+  .kg1-shell > header .kg1-tile { flex: none; display: flex; align-items: baseline; gap: 5px; padding: 3px 10px; border: 0; border-radius: var(--kg1-r-float); background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .kg1-shell > header .kg1-tile .k { color: rgba(255,255,255,.78); font-size: 11px; }
+  .kg1-shell > header .kg1-tile .v { color: #fff; font-size: 14px; }
+  .kg1-shell > header .kg1-tile .v.is-neg { color: #ffc2b8; }
+  .kg1-shell > header .kg1-tile .d, .kg1-shell > header .kg1-legend { display: none; }
+  .kg1-shell > .kg1-viewer { border-radius: 0; }
+  .kg1-shell > .kg1-viewer::after { border-radius: 0; }
+  .kg1-shell > .kg1-viewer > canvas, .kg1-shell > .kg1-viewer > .kg1-scene { height: max(200px, 46svh); }
+  .kg1-shell .kg1-badge { top: calc(env(safe-area-inset-top, 0px) + 92px); }
+  .kg1-shell .kg1-scene-msg { top: auto; bottom: 56px; }
+  .kg1-shell .kg1-controls { margin-top: -26px; padding: 0 10px; }
+  .kg1-shell .kg1-play .kg1-btn, .kg1-shell .kg1-play .kg1-seg { min-height: var(--tap-overlay); }
+  .kg1-shell .kg1-play .kg1-seg button { min-height: 36px; padding: 0 6px; font-size: 12px; }
+  .kg1-shell .kg1-dash { position: relative; z-index: 5; margin-top: 8px; background: var(--bg); border-radius: 14px 14px 0 0; box-shadow: var(--shadow-sheet); padding: 0 14px 12px; }
+  .kg1-shell .kg1-panel { padding: 0 14px 16px; flex: 1; }
+  .kg1-shell .kg1-nav.is-bar { margin: 0; }
+}
+
+/* ===== 遊び：面と見出し / Play: surface and heading =====
+   面 / surface：ledger（罫線の台帳・標準）・card（1 件ずつ面に載せる）・paper（点線と二重線の帳面） */
+[data-kg1-surface="card"] .kg1-row, [data-kg1-surface="card"] .kg1-todo .td, [data-kg1-surface="card"] .kg1-fac,
+[data-kg1-surface="card"] .kg1-slider { background: var(--surface); border: 1px solid var(--line); border-radius: var(--kg1-r-card); padding-left: 12px; padding-right: 12px; margin-top: 8px; }
+[data-kg1-surface="card"] .kg1-todo .td:first-child, [data-kg1-surface="card"] .kg1-fac:first-child { border-top: 1px solid var(--line); }
+[data-kg1-surface="card"] .kg1-todo .td::before { margin-left: -4px; }
+[data-kg1-surface="card"] .kg1-log li { border-bottom: 0; padding-left: 10px; padding-right: 10px; border-radius: var(--kg1-r-chip); }
+[data-kg1-surface="card"] .kg1-log li:nth-child(odd) { background: var(--surface); }
+[data-kg1-surface="card"] .kg1-ledger { background: var(--surface); border-radius: var(--kg1-r-card); box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
+[data-kg1-surface="card"] .kg1-ledger th, [data-kg1-surface="card"] .kg1-ledger td { padding-left: 12px; padding-right: 12px; }
+[data-kg1-surface="card"] .kg1-stats { border: 1px solid var(--line); border-radius: var(--kg1-r-card); background: var(--surface); }
+[data-kg1-surface="card"] .kg1-stats .kg1-tile:first-child { padding-left: 12px; }
+[data-kg1-surface="paper"] .kg1-row, [data-kg1-surface="paper"] .kg1-todo .td, [data-kg1-surface="paper"] .kg1-fac { border-top-style: dashed; border-top-color: var(--rule); }
+[data-kg1-surface="paper"] .kg1-log li, [data-kg1-surface="paper"] .kg1-ledger td { border-bottom-style: dashed; border-bottom-color: var(--rule); }
+[data-kg1-surface="paper"] .kg1-ledger tr.is-total td { border-top: 3px double var(--ink); }
+[data-kg1-surface="paper"] .kg1-ledger th { border-bottom: 3px double var(--ink); }
+[data-kg1-surface="paper"] .kg1-stats { border-top: 3px double var(--ink); }
+[data-kg1-surface="paper"] .kg1-kpi { border-style: dashed; border-color: var(--rule); background: transparent; }
+
+/* 見出し / heading：rule（小さな灰色＋墨の下線・標準）・band（墨の帯）・large（大きな題字）・stamp（印の枠） */
+[data-kg1-heading="band"] .kg1-h { background: var(--ink); color: var(--bg); border: 0; padding: 5px 10px; border-radius: var(--kg1-r-chip); }
+[data-kg1-heading="band"] .kg1-h .aside { color: var(--bg); opacity: .8; }
+[data-kg1-heading="large"] .kg1-h { font-family: var(--font-display); font-size: 17px; color: var(--ink); border-bottom: 0; padding-bottom: 2px; letter-spacing: .03em; }
+[data-kg1-heading="large"] .kg1-h .aside { font-family: var(--font-body); color: var(--muted); }
+[data-kg1-heading="stamp"] .kg1-h { justify-content: flex-start; border-bottom: 1px solid var(--line); }
+[data-kg1-heading="stamp"] .kg1-h::before { content: ""; flex: none; width: 10px; height: 10px; border: 2px solid var(--accent); border-radius: 50%; align-self: center; }
+[data-kg1-heading="stamp"] .kg1-h { color: var(--ink); font-family: var(--font-display); font-size: 14px; gap: 8px; }
+[data-kg1-heading="stamp"] .kg1-h .aside { margin-left: auto; font-family: var(--font-body); color: var(--muted); }
+
+/* ===== 動きを減らす / Reduced motion ===== */
+@media (prefers-reduced-motion: reduce) {
+  .kg1 *, .kg1 *::before, .kg1 *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* 題材「駅伝」の色：東海道の松の緑・相模湾の藍・襷の朱（KG1 themes の役割どおり） */
+[data-kg1="ekiden"] { --bg:#f2f4f0; --surface:#fbfcfa; --surface2:#e3e9e3; --ink:#14251f; --muted:#54645d; --line:#d3dbd4; --rule:#a9b7ae; --control-line:#74857c; --accent:#0f6680; --accent-ink:#ffffff; --sig:#c0381a; --sig-ink:#ffffff; --good:#2b6b2c; --warn:#8a5a00; --bad:#8d1f4e; --cat-1:#0f6680; --cat-2:#a24a12; --cat-3:#5d6a63; --hud-surface:rgba(251,252,250,.94); --scrim:rgba(8,20,16,.58); --scene-ink:#fff; --band:#12302a; --band2:#1d463d; --shadow-float:0 4px 16px rgba(8,24,20,.24); --shadow-sheet:0 -8px 30px rgba(8,24,20,.28); --shadow-modal:0 14px 34px rgba(8,24,20,.34); color-scheme:light; }
+@media (prefers-color-scheme: dark) { [data-kg1="ekiden"]:not([data-mode="light"]):not([data-theme="light"]) { --bg:#101a17; --surface:#16231f; --surface2:#20312b; --ink:#e9efe9; --muted:#a2b2a9; --line:#293a34; --rule:#43574f; --control-line:#6d8379; --accent:#6bc3dc; --accent-ink:#04222c; --sig:#ff8a63; --sig-ink:#2c0f04; --good:#7fce7c; --warn:#e6b84a; --bad:#ff8fb4; --cat-1:#6bc3dc; --cat-2:#f0a064; --cat-3:#b4c0b8; --hud-surface:rgba(22,35,31,.95); --scrim:rgba(0,0,0,.62); color-scheme:dark; } }
+[data-kg1="ekiden"][data-mode="dark"], [data-kg1="ekiden"][data-theme="dark"]:not([data-mode="light"]) { --bg:#101a17; --surface:#16231f; --surface2:#20312b; --ink:#e9efe9; --muted:#a2b2a9; --line:#293a34; --rule:#43574f; --control-line:#6d8379; --accent:#6bc3dc; --accent-ink:#04222c; --sig:#ff8a63; --sig-ink:#2c0f04; --good:#7fce7c; --warn:#e6b84a; --bad:#ff8fb4; --cat-1:#6bc3dc; --cat-2:#f0a064; --cat-3:#b4c0b8; --hud-surface:rgba(22,35,31,.95); --scrim:rgba(0,0,0,.62); color-scheme:dark; }
+html, body { margin:0; height:100%; } body.kg1 { overflow:hidden; } [hidden] { display:none !important; }
+svg.ic { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+/* 骨組み */
+#game { position:fixed; inset:0; background:#9fb9c4; }
+#cv { position:absolute; inset:0; width:100%; height:100%; display:block; }
+#band { position:absolute; z-index:5; left:0; right:0; top:0; min-height:56px; padding:calc(4px + env(safe-area-inset-top,0px)) 14px 4px; display:flex; align-items:center; gap:14px; background:var(--band); color:#fff; }
+#band .mk { width:34px; height:34px; flex:none; }
+#band .nm { min-width:0; } #band .nm b { display:block; font-size:16px; line-height:1.3; white-space:nowrap; } #band .nm span { font-size:12px; color:#c4d5cd; white-space:nowrap; }
+#kpi { display:flex; margin-left:auto; } #kpi > div { padding:0 14px; border-left:1px solid rgba(255,255,255,.22); min-width:78px; }
+#kpi .k { font-size:11.5px; color:#c4d5cd; line-height:1.3; white-space:nowrap; } #kpi .v { font-family:var(--font-num); font-variant-numeric:tabular-nums lining-nums; font-weight:600; font-size:19px; line-height:1.25; white-space:nowrap; } #kpi .v.is-hero { font-size:25px; line-height:1; } #kpi small { font-size:12px; font-weight:500; margin-left:2px; }
+#kpi .bar { width:92px; height:7px; background:rgba(255,255,255,.25); margin-top:7px; } #kpi .bar i { display:block; height:100%; background:#8fe08c; } #kpi .bar i.w { background:#ffd166; } #kpi .bar i.b { background:#ff9db8; }
+#rail { position:absolute; z-index:6; left:0; top:56px; bottom:0; width:72px; display:flex; flex-direction:column; gap:2px; padding:8px 4px; background:var(--surface); border-right:1px solid var(--rule); }
+#rail button { appearance:none; border:0; background:transparent; min-height:56px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:12px; color:var(--muted); cursor:pointer; border-radius:2px; position:relative; }
+#rail button:hover { background:var(--surface2); color:var(--ink); } #rail button[aria-pressed="true"] { background:var(--ink); color:var(--bg); font-weight:700; }
+#rail .dot { position:absolute; top:6px; right:14px; width:9px; height:9px; border-radius:50%; background:var(--sig); }
+#win { position:absolute; z-index:7; left:84px; top:72px; width:420px; max-height:calc(100% - 210px); display:flex; flex-direction:column; background:var(--surface); border-radius:4px; box-shadow:var(--shadow-modal); overflow:hidden; }
+#win > header { display:flex; align-items:center; gap:10px; background:var(--band); color:#fff; padding:0 4px 0 14px; min-height:46px; font-weight:700; font-size:16px; } #win > header button { margin-left:auto; appearance:none; border:0; background:transparent; color:#fff; width:44px; height:44px; display:grid; place-items:center; cursor:pointer; }
+#winb { overflow:auto; padding:8px 16px 18px; overscroll-behavior:contain; }
+/* 下の帯 */
+#dock { position:absolute; z-index:5; left:72px; right:0; bottom:0; background:var(--surface); border-top:1px solid var(--rule); display:flex; align-items:center; gap:14px; padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px)); }
+#dock .prof { flex:1; min-width:0; height:92px; } #dock canvas { width:100%; height:100%; display:block; }
+#ctl { display:flex; flex-direction:column; gap:6px; flex:none; } #ctl .r { display:flex; gap:6px; align-items:center; }
+#dock .plan { flex:1; min-width:0; } #dock .plan b { font-size:15px; } #dock .plan p { font-size:14px; color:var(--muted); margin:0; }
+/* 情景の上 */
+#tick { position:absolute; z-index:4; left:88px; bottom:122px; max-width:min(560px,calc(100% - 340px)); display:flex; flex-direction:column; gap:4px; align-items:flex-start; pointer-events:none; } #tick div { background:rgba(12,26,34,.9); color:#fff; font-size:14px; padding:4px 11px; line-height:1.5; } #tick div.is-sig { border-left:4px solid #ff8a63; }
+#rank { position:absolute; z-index:4; right:12px; top:72px; width:222px; background:var(--surface); box-shadow:var(--shadow-float); } #rank .h { display:flex; justify-content:space-between; background:var(--band); color:#fff; font-size:12px; font-weight:700; padding:4px 10px; }
+.rk { display:grid; grid-template-columns:24px 10px minmax(0,1fr) auto; gap:7px; align-items:center; padding:3px 10px; border-top:1px solid var(--line); font-size:14px; line-height:1.5; } .rk .n { font-family:var(--font-num); font-weight:600; text-align:right; } .rk i { width:10px; height:16px; border:1px solid rgba(0,0,0,.25); } .rk .t { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .rk .g { font-family:var(--font-num); font-variant-numeric:tabular-nums; font-size:13px; color:var(--muted); white-space:nowrap; } .rk.me { background:var(--surface2); font-weight:700; } .rk.me .g { color:var(--ink); } .rk.seed { border-top:2px solid var(--sig); }
+/* いま決めること */
+#ask { position:absolute; z-index:8; left:calc(50% + 36px); transform:translateX(-50%); bottom:122px; width:min(900px,calc(100% - 104px)); background:var(--surface); box-shadow:var(--shadow-modal); border-top:4px solid var(--sig); padding:12px 16px 14px; }
+#ask .q { display:flex; flex-wrap:wrap; gap:2px 14px; align-items:baseline; } #ask .q b { font-size:18px; } #ask .q span { font-size:14px; color:var(--muted); }
+#ask .cs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:10px; } #ask .kg1-choice { padding:8px 11px; } #ask .kg1-choice span { font-size:12px; } #ask .f { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+.toggle[aria-pressed="true"] { background:var(--ink); color:var(--bg); border-color:var(--ink); } .toggle[aria-pressed="true"]::before { content:"✓"; font-weight:900; }
+/* 部品 */
+.kg1-choice b { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+.sash { display:inline-block; width:22px; height:8px; transform:skewX(-35deg); border:1px solid rgba(0,0,0,.28); vertical-align:middle; }
+.pl { appearance:none; width:100%; border:0; border-top:1px solid var(--line); background:transparent; text-align:left; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 10px; padding:9px 2px; cursor:pointer; min-height:52px; } .pl:hover { background:var(--surface2); } .pl .a { font-weight:700; font-size:15px; } .pl .a small { font-weight:500; color:var(--muted); font-size:12px; margin-left:6px; } .pl .b { font-family:var(--font-num); font-weight:600; font-size:16px; text-align:right; font-variant-numeric:tabular-nums; } .pl .c { font-size:12px; color:var(--muted); grid-column:1/-1; display:flex; flex-wrap:wrap; gap:2px 12px; }
+.pl.sel { padding-left:10px; padding-right:10px; } .pl.sel[aria-pressed="true"] { background:var(--surface2); box-shadow:inset 0 0 0 2px var(--ink); }
+.pl:disabled { cursor:default; opacity:.55; }
+.st { display:grid; grid-template-columns:56px minmax(0,1fr) 30px; gap:10px; align-items:center; font-size:14px; padding:4px 0; } .st .n { font-family:var(--font-num); font-weight:600; text-align:right; } .st .m { height:8px; background:var(--line); } .st .m i { display:block; height:100%; background:var(--accent); } .st .m i.w { background:var(--warn); } .st .m i.b { background:var(--bad); }
+.legrow { display:grid; grid-template-columns:34px minmax(0,1fr) auto; gap:2px 12px; align-items:center; width:100%; padding:8px 4px; border:0; border-top:1px solid var(--line); background:transparent; text-align:left; cursor:pointer; min-height:58px; } .legrow:hover:not(:disabled) { background:var(--surface2); } .legrow:disabled { cursor:default; } .legrow .no { grid-row:span 2; width:34px; height:34px; display:grid; place-items:center; background:var(--ink); color:var(--bg); font-family:var(--font-num); font-weight:700; font-size:18px; } .legrow .no.c2 { background:var(--cat-2); color:var(--bg); } .legrow .l1 { font-size:12px; color:var(--muted); } .legrow .l2 { font-weight:700; font-size:15px; } .legrow .l2 small { font-size:12px; font-weight:500; color:var(--muted); margin-left:6px; } .legrow .tm { font-family:var(--font-num); font-weight:600; font-size:16px; text-align:right; font-variant-numeric:tabular-nums; } .legrow .fm { font-size:12px; text-align:right; color:var(--muted); }
+.legrow.empty .l2 { color:var(--bad); }
+.kg1-sheet.wide { width:min(860px,100%); } .kg1-sheet .cols { display:grid; grid-template-columns:1fr 1fr; gap:0 28px; }
+.tblw { overflow-x:auto; } .up { color:var(--good); font-weight:700; } .dn { color:var(--bad); font-weight:700; }
+.kg1-ledger tr.me td { background:var(--surface2); font-weight:700; } .kg1-ledger tr.seed td { border-bottom:2px solid var(--sig); } .kg1-ledger td .sash { margin-right:7px; }
+.big { font-family:var(--font-display); font-weight:900; font-size:34px; line-height:1.2; } .big small { font-size:18px; }
+.hint { font-size:12px; color:var(--muted); } .sec { margin-top:16px; }
+/* 開始画面 */
+#start { position:fixed; inset:0; z-index:40; overflow:auto; background:var(--bg); } #start .top { position:relative; height:min(46vh,430px); min-height:260px; overflow:hidden; background:#9fb9c4; } #start canvas { position:absolute; inset:0; width:100%; height:100%; } #start .ttl { position:absolute; left:0; bottom:0; background:var(--band); color:#fff; padding:14px 32px 14px max(24px,calc(50vw - 560px)); } #start h1 { margin:0; font-size:44px; line-height:1.15; font-weight:900; } #start .ttl p { margin:4px 0 0; font-size:14px; }
+#start .body { max-width:1120px; margin:0 auto; padding:20px 24px 40px; display:grid; grid-template-columns:minmax(0,320px) minmax(0,1fr); gap:20px 44px; } #start .cta { grid-column:1/-1; display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+.sw { display:flex; flex-wrap:wrap; gap:6px; } .sw button { appearance:none; width:44px; height:44px; border:1px solid var(--control-line); border-radius:2px; cursor:pointer; padding:0; position:relative; overflow:hidden; } .sw button::after { content:""; position:absolute; left:-10px; right:-10px; top:17px; height:9px; background:var(--s); transform:rotate(-35deg); } .sw button[aria-checked="true"] { outline:3px solid var(--ink); outline-offset:2px; }
+.stack { display:flex; flex-direction:column; gap:16px; }
+@media (max-width:1240px) { #kpi > div.opt { display:none; } }
+@media (max-width:919px) {
+  #band { min-height:52px; gap:8px; padding-left:10px; padding-right:6px; } #band .mk { width:28px; height:28px; } #band .nm b { font-size:15px; } #kpi > div { padding:0 8px; min-width:0; } #kpi .v { font-size:17px; } #kpi .v.is-hero { font-size:22px; } #kpi .bar { width:52px; }
+  #rail { top:auto; right:0; width:auto; height:calc(56px + env(safe-area-inset-bottom,0px)); padding:0 0 env(safe-area-inset-bottom,0px); flex-direction:row; border-right:0; border-top:1px solid var(--rule); gap:0; z-index:9; } #rail button { flex:1; min-height:56px; border-radius:0; }
+  #dock { left:0; bottom:calc(56px + env(safe-area-inset-bottom,0px)); flex-direction:column; align-items:stretch; gap:6px; padding:8px 10px; } #dock .prof { height:78px; flex:none; } #dock .plan + #ctl .kg1-btn { width:100%; } #ctl { flex-direction:row; justify-content:space-between; flex-wrap:wrap; } #ctl .kg1-seg button { padding:0 9px; }
+  #win { left:0; right:0; top:calc(52px + env(safe-area-inset-top,0px)); bottom:calc(56px + env(safe-area-inset-bottom,0px)); width:auto; max-height:none; border-radius:0; box-shadow:none; z-index:8; }
+  #ask { left:0; right:0; transform:none; width:auto; bottom:calc(56px + env(safe-area-inset-bottom,0px)); z-index:7; padding:10px 12px 12px; } #ask .cs { grid-template-columns:1fr 1fr; gap:6px; } #ask .q b { font-size:16px; } #ask .f .kg1-btn { width:100%; white-space:normal; padding:4px 10px; line-height:1.4; }
+  #tick { left:8px; bottom:auto; top:calc(100px + env(safe-area-inset-top,0px)); max-width:calc(100% - 16px); } #tick div { font-size:14px; padding:3px 9px; }
+  #rank { left:0; right:0; top:calc(52px + env(safe-area-inset-top,0px)); width:auto; } #rank .h { display:none; } #rank .in { display:flex; } #rank .rk { flex:1 1 0; display:flex; gap:5px; padding:4px 6px; border-top:0; border-left:1px solid var(--line); font-size:12px; min-width:0; justify-content:center; } #rank .rk .g { font-size:12px; } #rank .rk i { width:7px; } #rank .rk.far { display:none; }
+  #start .body { grid-template-columns:1fr; padding:16px 16px calc(28px + env(safe-area-inset-bottom,0px)); gap:18px; } #start h1 { font-size:34px; } .sw { display:grid; grid-template-columns:repeat(4,44px); gap:10px 14px; } #start .ttl { right:0; padding:12px 16px; } #start .top { height:36vh; min-height:230px; }
+  .kg1-sheet .cols { grid-template-columns:1fr; } .big { font-size:28px; }
+}
+@media (max-width:420px) { #band .nm span { max-width:128px; overflow:hidden; text-overflow:ellipsis; display:block; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
+
+.kg1-pick .t1 span { font-size:12px; }
+#sh:focus { outline:none; }
+
+</style>
+</head>
+<body class="kg1">
+<div id="game">
+  <canvas id="cv" role="img" aria-label="走る選手"></canvas>
+  <header id="band"></header>
+  <nav id="rail" aria-label="道具"></nav>
+  <section id="win" hidden><header id="winh"></header><div id="winb"></div></section>
+  <section id="rank" aria-label="総合順位" hidden></section>
+  <div id="tick" role="status" aria-live="polite"></div>
+  <section id="ask" aria-label="いま決めること" hidden></section>
+  <section id="dock" aria-label="進める"></section>
+</div>
+<div class="kg1-overlay" id="ov" hidden><div class="kg1-sheet" id="sh"></div></div>
+<script>
+/* @ds-bundle: {"format":4,"namespace":"KG1","components":[]} */
+/* KG1 の小さな道具 v0.1（2026-12-02）。React は使わない。単一 HTML のゲームに貼ってそのまま使える。
+   window.KG1 = { icon, setMode, toast, sheet, tabs, seg, sfx, reducedMotion } */
+(function () {
+  "use strict";
+  var doc = document;
+
+  /* ---- アイコン（20px の格子、線 1.6、角は丸める。塗りは使わない） ---- */
+  var P = {
+    ops: '<path d="M3.5 13a6.5 6.5 0 1 1 13 0"/><path d="M10 13l3-4"/><circle cx="10" cy="13" r="1"/>',
+    facility: '<path d="M3.5 9.5 10 4l6.5 5.5"/><path d="M5 8.5V16h10V8.5"/><path d="M8.5 16v-4h3v4"/>',
+    manage: '<path d="M2.5 16 8 7l3 4.5 2-3 4.5 7.5z"/><path d="M7 9.5l1 1 1-1"/>',
+    money: '<path d="M4 16V11"/><path d="M8 16V6"/><path d="M12 16V9"/><path d="M16 16V4"/>',
+    log: '<path d="M5 3.5h7l3 3V16.5H5z"/><path d="M12 3.5v3h3"/><path d="M7.5 10h5M7.5 13h5"/>',
+    play: '<path d="M6.5 4.5v11l9-5.5z"/>',
+    pause: '<path d="M7 4.5v11M13 4.5v11"/>',
+    step: '<path d="M5 4.5v11l7-5.5z"/><path d="M15 4.5v11"/>',
+    menu: '<path d="M3.5 6h13M3.5 10h13M3.5 14h13"/>',
+    close: '<path d="M5 5l10 10M15 5 5 15"/>',
+    alert: '<path d="M10 3.5 17 16H3z"/><path d="M10 8.5v3.5"/><circle cx="10" cy="14" r=".6"/>',
+    plus: '<path d="M10 4.5v11M4.5 10h11"/>',
+    expand: '<path d="M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4"/>',
+    camera: '<path d="M3.5 7h3l1.5-2h4l1.5 2h3v8.5h-13z"/><circle cx="10" cy="11" r="2.6"/>',
+    sound: '<path d="M4 8v4h3l4 3V5L7 8z"/><path d="M14 7.5a3.5 3.5 0 0 1 0 5"/>',
+    mute: '<path d="M4 8v4h3l4 3V5L7 8z"/><path d="M14 8l4 4M18 8l-4 4"/>'
+  };
+  function icon(name, label) {
+    var a = label ? ' role="img" aria-label="' + label + '"' : ' aria-hidden="true"';
+    return '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"' + a + '>' + (P[name] || "") + "</svg>";
+  }
+
+  /* ---- 明暗：auto（OS に従う）/ light / dark。保存は try/catch で囲む ---- */
+  function setMode(mode, key) {
+    var root = doc.documentElement;
+    if (mode === "light" || mode === "dark") root.setAttribute("data-mode", mode); else root.removeAttribute("data-mode");
+    try { localStorage.setItem(key || "kg1-mode", mode || "auto"); } catch (e) {}
+  }
+  function loadMode(key) { try { setMode(localStorage.getItem(key || "kg1-mode") || "auto", key); } catch (e) {} }
+
+  /* ---- トースト ---- */
+  var toastEl, toastTimer;
+  function toast(msg, ms) {
+    if (!toastEl) { toastEl = doc.createElement("div"); toastEl.className = "kg1-toast"; toastEl.setAttribute("role", "status"); toastEl.setAttribute("aria-live", "polite"); (doc.querySelector(".kg1") || doc.body).appendChild(toastEl); }
+    toastEl.textContent = msg; toastEl.hidden = false;
+    toastEl.style.animation = "none"; void toastEl.offsetWidth; toastEl.style.animation = "";
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.hidden = true; }, ms || 2600);
+  }
+
+  /* ---- シート（スマホは下から、PC は中央）。Esc と背景のタップで閉じる。フォーカスを中に閉じ込める ---- */
+  var lastFocus = null;
+  function focusables(el) { return [].slice.call(el.querySelectorAll('button:not([disabled]),[href],input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])')); }
+  function sheet(overlay, open, opts) {
+    opts = opts || {};
+    if (open === false) {
+      overlay.hidden = true; overlay.onkeydown = null; overlay.onclick = null;
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+      return;
+    }
+    lastFocus = doc.activeElement; overlay.hidden = false;
+    var box = overlay.querySelector(".kg1-sheet");
+    box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+    var f = focusables(box); if (f[0]) f[0].focus();
+    overlay.onkeydown = function (e) {
+      if (e.key === "Escape" && !opts.required) sheet(overlay, false);
+      if (e.key === "Tab") { var f = focusables(box), a = f[0], z = f[f.length - 1]; if (!a) return; if (e.shiftKey && doc.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && doc.activeElement === z) { e.preventDefault(); a.focus(); } }
+    };
+    overlay.onclick = function (e) { if (e.target === overlay && !opts.required) sheet(overlay, false); };
+  }
+
+  /* ---- タブ：role=tablist の中の button。左右キーで移動。onChange(index, button) ---- */
+  function tabs(list, onChange) {
+    var bs = [].slice.call(list.querySelectorAll("button"));
+    list.setAttribute("role", "tablist");
+    function pick(i, focus) {
+      bs.forEach(function (b, j) { b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(i === j)); b.tabIndex = i === j ? 0 : -1; });
+      if (focus) bs[i].focus();
+      if (onChange) onChange(i, bs[i]);
+    }
+    bs.forEach(function (b, i) {
+      b.addEventListener("click", function () { pick(i); });
+      b.addEventListener("keydown", function (e) {
+        var vertical = list.classList.contains("is-rail");
+        var next = vertical ? "ArrowDown" : "ArrowRight", prev = vertical ? "ArrowUp" : "ArrowLeft";
+        if (e.key === next) { e.preventDefault(); pick((i + 1) % bs.length, true); }
+        if (e.key === prev) { e.preventDefault(); pick((i - 1 + bs.length) % bs.length, true); }
+      });
+    });
+    var cur = bs.findIndex(function (b) { return b.getAttribute("aria-selected") === "true"; });
+    pick(cur < 0 ? 0 : cur);
+    return { pick: pick };
+  }
+
+  /* ---- セグメント：どれか 1 つを aria-pressed に ---- */
+  function seg(group, onChange) {
+    var bs = [].slice.call(group.querySelectorAll("button"));
+    bs.forEach(function (b, i) { b.addEventListener("click", function () { bs.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); if (onChange) onChange(i, b); }); });
+  }
+
+  /* ---- 効果音：ファイルを使わずに合成する。最初は切っておき、プレイヤーが入れたら鳴らす ---- */
+  var ac = null, sfxOn = false;
+  var TONES = { tap: [[660, .03]], ok: [[660, .06], [880, .09]], good: [[523, .07], [659, .07], [784, .12]], bad: [[330, .09], [247, .16]], alert: [[880, .07], [0, .05], [880, .07]] };
+  function sfx(name) {
+    if (name === true || name === false) { sfxOn = name; return; }
+    if (!sfxOn) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      var t = ac.currentTime;
+      (TONES[name] || TONES.tap).forEach(function (n) {
+        if (n[0]) { var o = ac.createOscillator(), g = ac.createGain(); o.type = "triangle"; o.frequency.value = n[0]; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.12, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + n[1]); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + n[1] + .02); }
+        t += n[1];
+      });
+    } catch (e) {}
+  }
+
+  function reducedMotion() { return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); }
+
+  window.KG1 = { version: "0.1.0", icon: icon, icons: Object.keys(P), setMode: setMode, loadMode: loadMode, toast: toast, sheet: sheet, tabs: tabs, seg: seg, sfx: sfx, reducedMotion: reducedMotion };
+})();
+
+/* 駅伝監督：計算部分（画面なしでも動く） */
+const Engine = (() => {
+  "use strict";
+  /* ---------- 乱数（種つき） ---------- */
+  const R = { s: 1 };
+  const rnd = () => { R.s = (R.s + 0x6D2B79F5) | 0; let t = Math.imul(R.s ^ (R.s >>> 15), 1 | R.s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const gauss = () => { let u = 0; for (let i = 0; i < 6; i++) u += rnd(); return (u - 3) / 0.7071; };
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  /* ---------- コース ----------
+     距離と区間記録は公表値（2026 年 9 月時点）。標高は地形のおおよその形（m）。
+     5 区は小田原側 約 36 m → 国道 1 号最高点 874 m。 */
+  const LEGS = [
+    { n: 1, d: 21.3, from: "大手町", to: "鶴見", rec: 3628, kind: "集団の駆け引き", tag: 1,
+      prof: [[0, 4], [3, 5], [6, 4], [8.5, 9], [10, 5], [17.2, 4], [17.8, 11], [18.6, 4], [21.3, 4]],
+      marks: [[7.8, "品川"], [13.5, "大森"], [16.1, "蒲田"], [17.8, "六郷橋"]],
+      land: [[0, "city"], [7, "town"], [17.3, "bridge"], [18.8, "town"]], note: "平らで速い。終盤の六郷橋で誰かが仕掛ける。" },
+    { n: 2, d: 23.1, from: "鶴見", to: "戸塚", rec: 3909, kind: "エースが競う最長区間", tag: 1,
+      prof: [[0, 4], [8.2, 5], [12.5, 8], [13.8, 22], [15.3, 56], [16.5, 32], [18.5, 38], [20, 24], [21.2, 34], [22.4, 58], [23.1, 52]],
+      marks: [[8.2, "横浜駅前"], [12.7, "保土ケ谷"], [15.2, "権太坂"], [21.6, "戸塚の壁"]],
+      land: [[0, "town"], [6.5, "city"], [10.5, "town"], [13.5, "hill"], [17, "town"], [20.5, "hill"]], note: "権太坂と、中継所目前の「戸塚の壁」。後半に力を残したい。" },
+    { n: 3, d: 21.4, from: "戸塚", to: "平塚", rec: 3565, kind: "下って海へ", tag: 1,
+      prof: [[0, 52], [2, 58], [6, 46], [7.6, 40], [9.2, 12], [11.5, 6], [14.5, 5], [18, 6], [21.4, 5]],
+      marks: [[7.7, "遊行寺の坂"], [11.6, "浜須賀"], [14.3, "茅ヶ崎"], [18.1, "湘南大橋"]],
+      land: [[0, "town"], [6.5, "hill"], [9.5, "town"], [11.3, "sea"], [17.6, "seabridge"], [18.8, "sea"]], note: "前半は下り。海に出ると風と富士山が待つ。" },
+    { n: 4, d: 20.9, from: "平塚", to: "小田原", rec: 3600, kind: "山への準備", tag: 3,
+      prof: [[0, 5], [3, 9], [6, 16], [8, 11], [10, 25], [12, 14], [14, 24], [15.5, 9], [18, 14], [20.9, 36]],
+      marks: [[4.7, "大磯"], [9.6, "二宮"], [15.2, "酒匂橋"], [17.6, "小田原城下"]],
+      land: [[0, "sea"], [3.2, "pine"], [8.2, "town"], [11, "sea"], [14.8, "bridge"], [16, "town"]], note: "細かい上り下りが続く。終わりはゆるい上り。" },
+    { n: 5, d: 20.8, from: "小田原", to: "芦ノ湖", rec: 4036, kind: "山上り", tag: 2,
+      prof: [[0, 36], [2.5, 75], [3.6, 105], [5, 185], [7, 340], [9.3, 440], [11.7, 610], [14.2, 770], [16.2, 874], [17.5, 815], [18.7, 745], [20.8, 728]],
+      marks: [[3.5, "箱根湯本"], [7, "大平台"], [9.4, "宮ノ下"], [11.8, "小涌谷"], [16.2, "最高点 874 m"], [18.8, "元箱根"]],
+      land: [[0, "town"], [2.6, "onsen"], [4.4, "mountain"], [8.8, "onsen"], [10, "mountain"], [15, "summit"], [18.4, "lake"]], note: "標高差 約 840 m。上りの得意な選手とそうでない選手で数分の差が出る。" },
+    { n: 6, d: 20.8, from: "芦ノ湖", to: "小田原", rec: 3407, kind: "山下り", tag: 2,
+      prof: [[0, 728], [2.1, 745], [3.3, 815], [4.6, 874], [6.6, 770], [9.1, 610], [11.5, 440], [13.8, 340], [15.8, 185], [17.2, 105], [18.3, 75], [20.8, 36]],
+      marks: [[4.6, "最高点 874 m"], [9, "小涌谷"], [11.4, "宮ノ下"], [13.8, "大平台"], [17.3, "箱根湯本"]],
+      land: [[0, "lake"], [2.4, "summit"], [5.8, "mountain"], [10.8, "onsen"], [12, "mountain"], [16.4, "onsen"], [18.2, "town"]], note: "最初の 4.6 km は上り。そのあと一気に下る。湯本からの残り 3 km がきつい。" },
+    { n: 7, d: 21.3, from: "小田原", to: "平塚", rec: 3643, kind: "追う者・逃げる者", tag: 3,
+      prof: [[0, 36], [2.9, 14], [5.4, 9], [6.9, 24], [8.9, 14], [10.9, 25], [12.9, 11], [14.9, 16], [17.9, 9], [21.3, 5]],
+      marks: [[3.3, "小田原城下"], [5.7, "酒匂橋"], [11.3, "二宮"], [16.2, "大磯"]],
+      land: [[0, "town"], [5, "bridge"], [6.2, "sea"], [10, "town"], [12.8, "pine"], [17.8, "sea"]], note: "朝の冷え込みから昼へ、気温の差が大きい。" },
+    { n: 8, d: 21.4, from: "平塚", to: "戸塚", rec: 3825, kind: "海から坂へ", tag: 3,
+      prof: [[0, 5], [3.4, 6], [7, 5], [9.9, 6], [12.2, 12], [13.8, 14], [15.9, 46], [17.5, 44], [19.4, 58], [21.4, 52]],
+      marks: [[3.3, "湘南大橋"], [7.1, "茅ヶ崎"], [9.8, "浜須賀"], [15.6, "遊行寺の坂"]],
+      land: [[0, "sea"], [2.8, "seabridge"], [4, "sea"], [10.2, "town"], [13.6, "hill"], [17, "town"]], note: "後半の遊行寺の坂で足が止まりやすい。" },
+    { n: 9, d: 23.1, from: "戸塚", to: "鶴見", rec: 4035, kind: "復路のエース区間", tag: 1,
+      prof: [[0, 52], [0.7, 58], [1.9, 34], [3.1, 24], [4.6, 38], [6.6, 32], [7.8, 56], [9.3, 22], [10.6, 8], [14.9, 5], [23.1, 4]],
+      marks: [[7.8, "権太坂"], [10.4, "保土ケ谷"], [14.8, "横浜駅前"], [20.1, "生麦"]],
+      land: [[0, "hill"], [3, "town"], [6.6, "hill"], [9.8, "town"], [12.6, "city"], [16.6, "town"]], note: "復路でいちばん長い。逆転もここで起きる。" },
+    { n: 10, d: 23.0, from: "鶴見", to: "大手町", rec: 4051, kind: "フィニッシュへ", tag: 3,
+      prof: [[0, 4], [2.7, 4], [3.5, 11], [4.1, 4], [11, 5], [13, 9], [15, 5], [23, 4]],
+      marks: [[3.5, "六郷橋"], [5.2, "蒲田"], [13.5, "品川"], [21.6, "日本橋"]],
+      land: [[0, "town"], [2.6, "bridge"], [4, "town"], [13, "city"]], note: "優勝とシード権が決まる。日本橋を渡って大手町へ。" },
+  ];
+  let acc = 0; LEGS.forEach(l => { l.start = acc; acc += l.d; l.end = acc; acc = Math.round(acc * 10) / 10; });
+  LEGS.forEach(l => { l.start = Math.round(l.start * 10) / 10; l.end = Math.round(l.end * 10) / 10; });
+  const TOTAL = 217.1, HALF = 107.5;
+  const CATS = { 1: "主要区間", 2: "山", 3: "つなぎ" };
+  const elev = (leg, km) => { const p = leg.prof; for (let i = 1; i < p.length; i++) if (km <= p[i][0]) { const a = p[i - 1], b = p[i]; return a[1] + (b[1] - a[1]) * (km - a[0]) / (b[0] - a[0]); } return p[p.length - 1][1]; };
+  const grade = (leg, km) => { const a = Math.max(0, km - .25), b = Math.min(leg.d, km + .25); return (elev(leg, b) - elev(leg, a)) / ((b - a) * 1000); };
+  const landAt = (leg, km) => { let t = leg.land[0][1]; for (const l of leg.land) if (km >= l[0]) t = l[1]; return t; };
+  /* 運営管理車から声をかけられる地点：5・10・15 km、残り 3 km、残り 1 km */
+  const callPoints = leg => [5, 10, 15, Math.round((leg.d - 3) * 10) / 10, Math.round((leg.d - 1) * 10) / 10];
+  const WATER = [10, 15];
+
+  /* ---------- 名前 ---------- */
+  const SEI = "相沢 青木 秋元 浅野 新井 荒川 飯島 石原 市川 今井 岩瀬 上原 内田 江口 遠藤 大石 大西 岡部 小川 沖田 奥村 尾崎 梶原 片桐 金子 上村 川口 河野 菊地 北川 木下 久保 倉田 黒木 小池 小島 後藤 小松 近藤 斉木 坂口 桜井 笹本 沢田 篠原 柴田 島崎 清水 白石 杉山 須藤 関口 高木 高瀬 滝沢 竹内 田島 立花 辻本 津田 手塚 土屋 寺島 戸田 冨永 中尾 永井 長沢 成瀬 新田 西尾 野口 野村 橋本 長谷 服部 浜田 早川 原口 東野 平井 広瀬 福島 藤井 藤原 古川 星野 堀内 前田 牧野 松永 丸山 三浦 水野 宮本 村上 森川 矢島 安田 山根 湯浅 横田 吉岡 米山 若林 渡会 和久井".split(" ");
+  const MEI = "蒼太 陽向 大和 悠真 湊斗 樹 颯真 蓮 朔 律 奏多 晴翔 海翔 拓真 直樹 健斗 翔平 駿 航平 涼介 圭吾 隼人 俊介 智也 雄大 和馬 慎吾 啓太 亮 大輝 光希 優斗 伊織 新 楓雅 陸斗 瑛太 恭平 創 巧 旭 仁 柊真 誠 渉 倫太郎 圭一郎 真之介 虎太郎 勇気 佑樹 志音 匠海 歩夢 千紘 空 耀 理人 透 稜".split(" ");
+  const mkName = used => { for (let i = 0; i < 50; i++) { const n = pick(SEI) + " " + pick(MEI); if (!used || !used.has(n)) { used && used.add(n); return n; } } return pick(SEI) + " " + pick(MEI); };
+
+  /* ---------- 選手 ----------
+     spd: 10000 m の地力（秒）。sta/up/dn/guts: 0〜100 */
+  let nid = 1;
+  const mkRunner = (base, sp, gr, used, bias) => {
+    const r = { id: nid++, name: mkName(used), gr, spd: Math.round((base + gauss() * sp) * 10) / 10,
+      sta: clamp(50 + gauss() * 15, 12, 95), up: clamp(42 + gauss() * 19, 5, 97), dn: clamp(44 + gauss() * 18, 5, 97), guts: clamp(50 + gauss() * 17, 8, 96),
+      pot: clamp(1 + gauss() * .28, .4, 1.8), fat: 20, inj: 0, form: 0, foc: 0, hist: [] };
+    if (bias) for (const k in bias) r[k] = clamp(r[k] + bias[k], 5, 97);
+    r.pb = Math.round(r.spd + 4 + rnd() * 10);
+    return r;
+  };
+
+  /* ---------- 時間の見積もり ---------- */
+  const KF = [1.0342,1.0263,1.0216,1.0403,1.0847,1.0421,1.0294,1.0559,1.0509,1.0457]; /*KF*/
+  const K = 0.9507;                        // 本番の環境補正（下の「調整の根拠」）
+  const gradeMul = (g, r) => g >= 0 ? 1 + Math.min(g, .09) * (5.0 - 3.0 * r.up / 100) : 1 + Math.max(g, -.075) * (0.6 + 1.5 * r.dn / 100);
+  const flatPace = (r, d, n) => (n ? KF[n - 1] : 1) * r.spd * Math.pow(d / 10, 1.078 - .03 * r.sta / 100) / d * K;   // 秒/km
+  const formMul = f => 1 - f * .0055;      // f: −2〜+2
+  const estTime = (r, leg, wx, useForm) => {
+    let t = 0; const fp = flatPace(r, leg.d, leg.n) * (useForm ? formMul(r.form) : 1) * (1 + Math.max(0, r.fat - 30) * .0006);
+    for (let k = .25; k < leg.d; k += .5) { const w = Math.min(.5, leg.d - k + .25); t += fp * gradeMul(grade(leg, k), r) * windMul(leg, k, wx) * w; }
+    return t;
+  };
+  const halfTime = r => flatPace(r, 21.0975) / K * .982 * 21.0975;
+
+  /* ---------- 天候 ---------- */
+  const mkWeather = () => {
+    const kind = pick(["晴れ", "晴れ", "晴れ", "くもり", "くもり", "小雨", "雪"]);
+    return { kind, temp: Math.round(clamp(kind === "雪" ? 1 : 5 + gauss() * 3, -1, 13)), wind: Math.round(clamp(gauss() * 3, -6, 6)) }; // wind: ＋は西向きに走ると向かい風（m/s）
+  };
+  const windMul = (leg, km, wx) => {
+    if (!wx) return 1;
+    const l = landAt(leg, km), ex = l === "sea" || l === "seabridge" ? 1 : l === "summit" || l === "bridge" ? .8 : .3;
+    return 1 + (leg.n <= 5 ? 1 : -1) * wx.wind * .0028 * ex;
+  };
+  const tempNow = (wx, leg) => wx.temp + (leg.n === 5 ? 1 : 0) + (leg.n % 5 === 1 ? 0 : (leg.n - 1) % 5 * 1.7) - (leg.n === 5 ? 5 : 0) - (leg.n === 6 ? 4 : 0);
+
+  /* ---------- 大学（すべて架空） ---------- */
+  const UNIV = [
+    ["北辰大", "#17305c", "#ffffff", "#e2b33a", 1], ["湘洋大", "#0d7fa5", "#ffffff", "#f4f4f4", 2], ["帝都大", "#5b1f2e", "#f3e7d2", "#e9c65a", 3], ["明峰大", "#6a2c86", "#ffffff", "#f0d34a", 4],
+    ["駒込学院大", "#e8e8ec", "#2b4fa0", "#7a4fc0", 5], ["城南大", "#c8202f", "#ffffff", "#1d2430", 6], ["霞ヶ浦大", "#2c8f86", "#ffffff", "#ffffff", 7], ["東都体育大", "#1c1c22", "#f2c400", "#f2c400", 8],
+    ["相模野大", "#f07b1a", "#ffffff", "#1a2f6b", 9], ["葵大", "#1f6b3a", "#ffffff", "#e8e3c8", 10], ["赤城大", "#b8432a", "#ffe9c9", "#ffffff", 11], ["白鷺大", "#f4f6f8", "#2a9bd0", "#2a9bd0", 12],
+    ["多摩丘大", "#7aa62b", "#ffffff", "#20340c", 13], ["国際青葉大", "#0f9d77", "#ffffff", "#ff8fa8", 14], ["陽光大", "#ffd23a", "#243046", "#d9372c", 15], ["桜川大", "#e89ab5", "#ffffff", "#6b1f3c", 16],
+    ["関東文理大", "#3a4a63", "#ffffff", "#8fd0e8", 17], ["常磐野大", "#8a5a2b", "#ffffff", "#f3e2b8", 18], ["麗泉大", "#4aa3e0", "#ffffff", "#ffffff", 19], ["紅葉坂大", "#a3283f", "#ffd9a8", "#ffe28a", 20],
+    ["武蔵台大", "#254f43", "#ffffff", "#c9e265", 21], ["鹿島灘大", "#0a4a7a", "#ffcf5a", "#ffcf5a", 22], ["大宮北大", "#d85a7f", "#ffffff", "#ffffff", 23], ["神田橋大", "#5a5f69", "#ffffff", "#ff7a3a", 24], ["日輪大", "#e2572b", "#ffffff", "#ffe9a0", 25],
+  ];
+  const levelBase = i => 1688 + i * 4.4;                       // 順に層が薄くなる（10 人平均の目安：28:10〜29:16）
+  const mkTeam = (u, i, used) => {
+    const t = { id: i, name: u[0], c1: u[1], c2: u[2], sash: u[3], lv: levelBase(i) + gauss() * 5, roster: [] };
+    for (let k = 0; k < 14; k++) { const gr = 1 + k % 4; t.roster.push(mkRunner(t.lv + (2.5 - gr) * 7 + k * 1.6 - 9, 13, gr, used)); }
+    return t;
+  };
+
+  /* ---------- 区間配置 ---------- */
+  const ORDER_PRI = [5, 2, 6, 1, 3, 4, 9, 7, 10, 8];
+  const autoOrder = (roster, useForm) => {
+    const pool = roster.filter(r => !r.inj), out = Array(10).fill(null);
+    for (const n of ORDER_PRI) {
+      const leg = LEGS[n - 1]; let best = null, bs = 1e9;
+      for (const r of pool) { let s = estTime(r, leg, null, useForm); if (n === 5 || n === 6) s -= .55 * flatPace(r, leg.d, leg.n) * leg.d; if (s < bs) { bs = s; best = r; } }
+      if (best) { out[n - 1] = best.id; pool.splice(pool.indexOf(best), 1); }
+    }
+    return out;
+  };
+  const rollForm = r => { r.form = clamp(Math.round(gauss() * .95 - (Math.max(12, r.fat) - 22) * .024), -2, 2); };
+  const FORM = { "-2": "絶不調", "-1": "不調", 0: "普通", 1: "好調", 2: "絶好調" };
+
+  /* ---------- レース ---------- */
+  const PACE = {
+    ease: { mul: 1.018, name: "抑える" }, even: { mul: 1, name: "設定どおり" }, push: { mul: .984, name: "攻める" }, all: { mul: .962, name: "出し切る" },
+  };
+  const DT = 2;
+  const mkRace = (teams, meId, wx1, wx2, diff) => {
+    const T = teams.map(t => ({ id: t.id, name: t.name, c1: t.c1, c2: t.c2, sash: t.sash, order: t.order.slice(), rs: Object.fromEntries(t.roster.map(r => [r.id, r])),
+      legT: [], legRank: [], passRank: [], off: 0, startT: 0, leg: 0, km: 0, run: null, done: false, dnfSash: [], pass: new Array(2172).fill(null), out: null, me: t.id === meId }));
+    return { T, meId, wx: [wx1, wx2], diff, t: 0, day: 1, legWin: Array(10).fill(null), events: [], breakKm: 15 + rnd() * 3.6, day1Lead: 0, finished: false, kuri: [] };
+  };
+  const startRunner = (rc, tm, legI, t) => {
+    const r = tm.rs[tm.order[legI]], leg = LEGS[legI];
+    tm.leg = legI; tm.km = 0; tm.startT = t;
+    tm.run = { id: r.id, E: 100 - Math.max(0, r.fat - 25) * .25 + r.form * 1.5, plan: tm.me ? "even" : "even", fp: flatPace(r, leg.d, leg.n) * formMul(r.form) * (1 + Math.max(0, r.fat - 30) * .0006) * (1 + gauss() * .0035), shout: 0, pace: 180, water: 0, trouble: 0, aiAgg: gauss(), called: 0 };
+    tm.pass[Math.round(leg.start * 10)] = tm.pass[Math.round(leg.start * 10)] ?? t;
+  };
+  const startDay = (rc, day) => {
+    rc.day = day; rc.t = 0;
+    if (day === 1) rc.T.forEach(tm => startRunner(rc, tm, 0, 0));
+    else {
+      const o = rc.T.slice().sort((a, b) => a.out - b.out), top = o[0].out; rc.day1Lead = top;
+      rc.T.forEach(tm => { const gap = tm.out - top, st = Math.min(gap, 600); tm.off = gap - st; tm.done = false; tm.pass[1075] = null; startRunner(rc, tm, 5, st); tm.km = 0; tm.wait = st; tm.pass[1075] = st; });
+    }
+  };
+  const posOf = tm => LEGS[tm.leg].start + tm.km;
+  const passAt = (tm, p) => { const i = Math.floor(p * 10 + 1e-6), a = tm.pass[i], b = tm.pass[i + 1]; if (a == null) return null; if (b == null) return a + (p * 10 - i) * .1 * (tm.run ? tm.run.pace : 180); return a + (b - a) * (p * 10 - i); };
+  /* 総合順位と、先頭との差（秒）。復路は往路の時間差を含める */
+  const standings = rc => {
+    const base = rc.day === 1 ? 0 : HALF, act = rc.T.slice();
+    const lead = act.reduce((a, b) => (posOf(b) > posOf(a) || (posOf(b) === posOf(a) && passAt(b, posOf(b)) + b.off < passAt(a, posOf(a)) + a.off)) ? b : a);
+    const rows = act.map(tm => { const p = Math.max(base, posOf(tm)); const tNow = tm.fin != null && tm.done ? tm.fin : Math.max(rc.t, tm.startT); const lp = passAt(lead, Math.min(p, posOf(lead))); return { tm, pos: p, road: tNow - lp, gap: tNow + tm.off - (lp + lead.off) }; });
+    rows.sort((a, b) => a.gap - b.gap); const g0 = rows[0].gap; rows.forEach((r, i) => { r.rank = i + 1; r.gap -= g0; });
+    return rows;
+  };
+  const roadOrder = rc => rc.T.slice().sort((a, b) => posOf(b) - posOf(a));
+
+  const KURI = { 1: 600, 2: 600, 3: 900, 4: 900, 6: 1200, 7: 1200, 8: 1200, 9: 1200 };
+  const finishLeg = (rc, tm, tEnd) => {
+    const legI = tm.leg, leg = LEGS[legI], lt = tEnd - tm.startT;
+    tm.legT[legI] = lt; tm.pass[Math.round(leg.end * 10)] = tEnd;
+    const r = tm.rs[tm.order[legI]]; const w = rc.legWin[legI];
+    if (!w || lt < w.t) rc.legWin[legI] = { t: lt, name: r.name, team: tm.name, teamId: tm.id, rid: r.id };
+    if (legI === 4) { tm.out = tEnd + tm.off; tm.done = true; tm.fin = tEnd; tm.km = leg.d; return; }
+    if (legI === 9) { tm.total = rc.day1Lead + tEnd + tm.off; tm.done = true; tm.fin = tEnd; tm.km = leg.d; return; }
+    startRunner(rc, tm, legI + 1, tEnd);
+  };
+  const drainMul = { ease: .80, even: 1, push: 1.23, all: 1.62 };
+
+  const stepRunner = (rc, tm, ctx) => {
+    const leg = LEGS[tm.leg], s = tm.run, r = tm.rs[s.id], wx = rc.wx[rc.day - 1];
+    if (rc.t < tm.startT) return;
+    /* 他校の作戦 */
+    if (!tm.me || rc.auto) {
+      const left = leg.d - tm.km, need = left * 90 / leg.d;
+      s.plan = left < 1.2 && s.E > 4 ? "all" : left < 4 && s.E > need + 8 ? "push" : s.E > need + 9 + s.aiAgg * 3 && tm.km > 5 ? "push" : s.E < need - 9 ? "ease" : "even";
+      if (tm.km < 5 && s.aiAgg > 1.1) s.plan = "push";
+    }
+    const g = grade(leg, tm.km);
+    let pm = PACE[s.plan].mul, dm = drainMul[s.plan];
+    if (s.shout > 0) { pm *= .988 - .006 * r.guts / 100; dm *= 1.12; }
+    let pace = s.fp * gradeMul(g, r) * windMul(leg, tm.km, wx) * pm;
+    /* 前の選手：背後につくと楽になり、見えると力が出る */
+    const a = ctx.ahead.get(tm); let draft = false;
+    if (a) { if (a.d < 9) { dm *= .9; draft = true; } if (a.d < 110) pace *= .997 - .002 * r.guts / 100; }
+    /* 1 区の牽制：仕掛けるまでは集団のまま進む */
+    if (tm.leg === 0 && tm.km < rc.breakKm && s.plan !== "push" && s.plan !== "all") { const pk = ctx.packPace * gradeMul(g, r); if (pace < pk) { pace = pk; dm *= .9; } else if (pace < pk * 1.03 && s.E > 45) { pace = pk; dm *= 1.13; } }
+    /* 体力 */
+    const temp = tempNow(wx, leg), heat = Math.max(0, temp - 9) * .022, cold = Math.max(0, 3 - temp) * .012;
+    const km = DT / pace;
+    s.E -= 95 / leg.d * dm * (1.13 - .26 * r.sta / 100) * (1 + heat + cold + (g > .02 ? (60 - r.up) * .0022 : 0) + (g < -.02 ? (55 - r.dn) * .0022 : 0)) * km;
+    if (s.E < 25) { const x = 1 - Math.max(0, s.E) / 25; pace *= 1 + (.145 - .045 * r.guts / 100) * Math.pow(x, 1.3); }
+    if (s.trouble) pace *= s.trouble;
+    s.draft = draft; s.pace = s.pace * .8 + pace * .2; if (tm.km === 0) s.pace = pace;
+    const k2 = tm.km + DT / pace;
+    if (s.shout > 0) s.shout = Math.max(0, s.shout - (k2 - tm.km));
+    /* 給水 */
+    for (const w of WATER) if (tm.km < w && k2 >= w && !(tm.me && !rc.auto && rc.askWater)) { s.E += 2.5 + heat * 14; }
+    /* 通過時刻 */
+    const p0 = leg.start + tm.km, p1 = leg.start + Math.min(k2, leg.d);
+    for (let i = Math.floor(p0 * 10 + 1e-6) + 1; i <= Math.floor(p1 * 10 + 1e-6); i++) tm.pass[i] = rc.t + (i / 10 - p0) * pace;
+    if (k2 >= leg.d) { finishLeg(rc, tm, rc.t + (leg.d - tm.km) * pace); return "end"; }
+    tm.km = k2;
+  };
+  const step = rc => {
+    /* 走路上の前後（同じ道の上での距離） */
+    const act = rc.T.filter(x => !x.done && rc.t >= x.startT).map(tm => ({ tm, p: posOf(tm) })).sort((a, b) => b.p - a.p), ahead = new Map();
+    for (let i = 1; i < act.length; i++) ahead.set(act[i].tm, { d: (act[i - 1].p - act[i].p) * 1000, tm: act[i - 1].tm });
+    let packPace = 172; if (rc.day === 1 && act.length && rc.T.some(x => x.leg === 0 && !x.done)) { const f = rc.T.filter(x => x.leg === 0).map(x => x.run.fp).sort((a, b) => a - b); packPace = f[Math.min(7, f.length - 1)] * 1.004; }
+    let ended = null;
+    for (const { tm } of act) { const e = stepRunner(rc, tm, { ahead, packPace }); if (e && tm.me) ended = "me"; }
+    rc.t += DT;
+    /* 繰り上げスタート */
+    for (const tm of rc.T) {
+      if (tm.done) continue; const n = tm.leg + 1, lim = KURI[n]; if (!lim) continue;
+      const relay = LEGS[tm.leg].end; let first = null; for (const o of rc.T) { const x = o.pass[Math.round(relay * 10)]; if (x != null && (first == null || x < first)) first = x; }
+      if (first != null && rc.t >= first + lim && rc.t >= tm.startT) {
+        const leg = LEGS[tm.leg], s = tm.run, arr = rc.t + (leg.d - tm.km) * s.pace; const t0 = first + lim, lateness = arr - t0;
+        tm.legT[tm.leg] = arr - tm.startT; tm.off += lateness; tm.dnfSash.push(n);
+        for (let i = Math.floor(posOf(tm) * 10) + 1; i <= Math.round(relay * 10); i++) tm.pass[i] = t0 - (relay - i / 10) * s.pace * .02;
+        rc.kuri.push({ team: tm.name, me: tm.me, n }); startRunner(rc, tm, tm.leg + 1, t0); if (tm.me) ended = "kuri";
+      }
+    }
+    if (rc.T.every(x => x.done)) { if (rc.day === 2) rc.finished = true; return ended || "allDone"; }
+    return ended;
+  };
+  const rankLeg = (rc, legI) => { const o = rc.T.filter(t => t.legT[legI] != null).sort((a, b) => a.legT[legI] - b.legT[legI]); o.forEach((t, i) => { t.legRank[legI] = i + 1; }); return o; };
+  const runToEnd = rc => { let g = 0; while (!rc.T.every(x => x.done) && g++ < 40000) step(rc); };
+
+  /* ---------- 表示用 ---------- */
+  const fmt = (s, sec) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = v => String(v).padStart(2, "0"); return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`; };
+  const gapFmt = s => { s = Math.round(Math.abs(s)); return s < 60 ? `${s}\u00a0秒` : `${Math.floor(s / 60)}\u00a0分\u00a0${String(s % 60).padStart(2, "0")}\u00a0秒`; };
+
+  return { KF, R, rnd, gauss, pick, clamp, LEGS, TOTAL, HALF, CATS, elev, grade, landAt, callPoints, WATER, mkName, mkRunner, estTime, halfTime, flatPace, mkWeather, tempNow, UNIV, mkTeam, levelBase, autoOrder, rollForm, FORM, PACE, mkRace, startDay, startRunner, posOf, passAt, standings, roadOrder, step, rankLeg, runToEnd, fmt, gapFmt, getNid: () => nid, setNid: v => { nid = v; }, DT, KURI };
+})();
+if (typeof module !== "undefined") module.exports = Engine;
+
+/* 駅伝監督：走る場面の絵（canvas 2D）。色は明暗の設定で変えない */
+const Scene = (() => {
+  "use strict";
+  let cv, cx, W = 0, H = 0, dpr = 1, scroll = 0, tm = 0, layers = {}, curLand = "", ang = 0, bdA = {};
+  const TAU = Math.PI * 2, L = (a, b, t) => a + (b - a) * t;
+  let seed = 7; const rr = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const hex = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; };
+  const mix = (a, b, t) => { const p = hex(a), q = hex(b); return `rgb(${p.map((v, i) => Math.round(L(v, q[i], t))).join(",")})`; };
+  const shade = (c, t) => t < 0 ? mix(c, "#0b1418", -t) : mix(c, "#ffffff", t);
+  const init = c => { cv = c; cx = c.getContext("2d"); resize(); };
+  const resize = () => { const b = cv.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); W = Math.max(200, b.width); H = Math.max(160, b.height); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); };
+  const poly = (pts, f) => { cx.beginPath(); pts.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.closePath(); if (f) { cx.fillStyle = f; cx.fill(); } };
+  const rect = (x, y, w, h, f) => { cx.fillStyle = f; cx.fillRect(x, y, w, h); };
+  const circ = (x, y, r, f) => { cx.fillStyle = f; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); };
+
+  /* ---- 空と光 ---- */
+  const SKY = { "晴れ": ["#4f97cf", "#cfe6f2"], "くもり": ["#94a8b5", "#dde3e4"], "小雨": ["#6f838f", "#b9c5c9"], "雪": ["#9aabb8", "#e3e9ec"] };
+  const drawSky = v => {
+    const s = SKY[v.weather] || SKY["晴れ"], early = Math.max(0, 1 - (v.hour - 7.8) / 1.6), late = Math.max(0, (v.hour - 15) / 2);
+    const g = cx.createLinearGradient(0, 0, 0, H * .72); const w = v.weather === "晴れ" ? Math.min(1, early + late) : 0;
+    g.addColorStop(0, mix(s[0], "#5a83b4", w * .6)); g.addColorStop(1, mix(s[1], "#f7cfa2", w * .85)); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+    if (v.weather === "晴れ") { const sx = W * (.86 - (v.hour - 8) * .07), sy = H * (.3 - (v.hour - 8) * .035); circ(sx, sy, H * .09, "rgba(255,244,214,.28)"); circ(sx, sy, H * .045, "#fff6dc"); }
+    cx.fillStyle = v.weather === "晴れ" ? "rgba(255,255,255,.65)" : "rgba(255,255,255,.35)";
+    for (let i = 0; i < 6; i++) { const x = ((i * 317 + 90 - scroll * .012 * (1 + i % 3 * .3)) % (W + 420) + W + 420) % (W + 420) - 210, y = H * (.08 + (i * 37 % 23) / 100), w2 = 90 + i * 23 % 80; cx.beginPath(); cx.ellipse(x, y, w2, 9 + i % 3 * 3, 0, 0, TAU); cx.ellipse(x + w2 * .3, y - 9, w2 * .45, 11, 0, 0, TAU); cx.fill(); }
+  };
+  /* ---- 遠景 ---- */
+  const BD = { city: ["skyline"], town: ["hills"], bridge: ["skyline"], sea: ["fuji", "sea"], seabridge: ["fuji", "sea"], pine: ["hills", "sea"], hill: ["hills"], onsen: ["mts"], mountain: ["mts"], summit: ["fuji", "mts"], lake: ["fuji", "lakeside"], campus: ["hills"], camp: ["mts"] };
+  const hor = () => H * .58;
+  const RH = () => Math.min(H * .34, W * .5);
+  const range = (f, base, amp, k, spd, off) => { const o = scroll * spd + off; cx.beginPath(); cx.moveTo(0, H); for (let x = 0; x <= W + 12; x += 12) { const u = (x + o) / k; cx.lineTo(x, base - amp * (.55 + .28 * Math.sin(u) + .17 * Math.sin(u * 2.3 + 1.3) + .08 * Math.sin(u * 5.1))); } cx.lineTo(W, H); cx.closePath(); cx.fillStyle = f; cx.fill(); };
+  const drawBack = (v, dt) => {
+    const want = BD[v.land] || ["hills"], y = hor(), cold = v.season === "winter";
+    for (const k of ["fuji", "skyline", "hills", "mts", "sea", "lakeside"]) { const t = want.includes(k) ? 1 : 0; if (bdA[k] == null || v.still) bdA[k] = t; bdA[k] += (t - bdA[k]) * Math.min(1, dt * .9); }
+    const lay = (k, fn) => { if (bdA[k] > .02) { cx.save(); cx.globalAlpha = bdA[k]; fn(); cx.restore(); } };
+    lay("fuji", () => {
+      if (v.weather !== "晴れ") cx.globalAlpha *= .25;
+      const x = W * .68 - (scroll * .003) % 60, b = y + 6, h = H * .3, w = h * 2.5;
+      cx.beginPath(); cx.moveTo(x - w, b); cx.quadraticCurveTo(x - w * .32, b - h * .34, x - h * .16, b - h); cx.lineTo(x + h * .15, b - h * .985); cx.quadraticCurveTo(x + w * .33, b - h * .34, x + w, b); cx.closePath(); cx.fillStyle = "#6f8fb0"; cx.fill();
+      cx.save(); cx.clip(); poly([[x - w, b - h * 1.1], [x + w, b - h * 1.1], [x + w * .4, b - h * .52], [x + h * .3, b - h * .5], [x + h * .2, b - h * .62], [x + h * .06, b - h * .43], [x - h * .1, b - h * .62], [x - h * .24, b - h * .46], [x - h * .36, b - h * .58], [x - w * .5, b - h * .5]], "#f5f9fc"); cx.restore();
+    });
+    lay("skyline", () => {
+      for (const [spd, col, hmax, bw, o] of [[.02, "#a9bccb", .34, 46, 3], [.05, "#8299ab", .25, 60, 11]]) {
+        const first = Math.floor(scroll * spd / bw) - 1;
+        for (let i = first; i < first + W / bw + 3; i++) { const r = Math.abs(Math.sin(i * 12.9898 + o) * 43758.5453) % 1, r2 = Math.abs(Math.sin(i * 78.233 + o) * 12543.7) % 1, x = i * bw - scroll * spd, h = H * hmax * (.35 + .65 * r); rect(x, y - h + 8, bw * (.7 + .28 * r2), h, col); if (r2 > .55) rect(x + bw * .28, y - h - 6, bw * .22, 14, col);
+          cx.fillStyle = "rgba(255,255,255,.2)"; for (let k = 1; k < h / 13; k++) if ((k + i) % 3) cx.fillRect(x + 6, y - h + 8 + k * 12, bw * .5, 4); }
+      }
+    });
+    lay("hills", () => { range(cold ? "#9fb3b0" : "#94b7a0", y + 14, H * .13, 190, .03, 0); range(cold ? "#7f9789" : "#6f9f74", y + 16, H * .085, 120, .07, 400); });
+    lay("mts", () => { range("#8ea6ad", y + 10, H * .42, 230, .025, 100); range(cold ? "#6e877c" : "#5c8f6c", y + 16, H * .3, 170, .06, 720); range(cold ? "#4d6a58" : "#3f7650", y + 22, H * .19, 95, .12, 260); });
+    lay("sea", () => { rect(0, y - 2, W, H * .12, "#3f7ea3"); rect(0, y - 2, W, 3, "#8fc0d4"); cx.fillStyle = "rgba(255,255,255,.55)"; for (let i = 0; i < 26; i++) { const x = ((i * 97 - scroll * (.1 + i % 5 * .05)) % (W + 80) + W + 80) % (W + 80) - 40; cx.fillRect(x, y + 5 + (i * 7 % 9) * H * .009, 16 + i % 4 * 9, 1.6); } });
+    lay("lakeside", () => { range("#7d9a94", y + 4, H * .16, 210, .02, 80); rect(0, y, W, H * .12, "#4c7f98"); cx.fillStyle = "rgba(255,255,255,.4)"; for (let i = 0; i < 18; i++) { const x = ((i * 131 - scroll * .12) % (W + 80) + W + 80) % (W + 80) - 40; cx.fillRect(x, y + 7 + i % 6 * 6, 40, 1.4); }
+      const tx = W * .3 - (scroll * .04) % (W * .2); rect(tx, y - 14, 5, 34, "#c23a1a"); rect(tx + 27, y - 14, 5, 34, "#c23a1a"); rect(tx - 7, y - 20, 46, 6, "#c23a1a"); rect(tx - 1, y - 8, 34, 4, "#c23a1a"); });
+  };
+
+  /* ---- 沿道の物 ---- */
+  const tree = (x, y, h, c, trunk) => { rect(x - h * .035, y - h * .45, h * .07, h * .45, trunk || "#6a5442"); circ(x, y - h * .66, h * .27, shade(c, -.14)); circ(x - h * .14, y - h * .58, h * .2, c); circ(x + h * .13, y - h * .72, h * .19, shade(c, .1)); };
+  const bare = (x, y, h) => { cx.strokeStyle = "#7a6655"; cx.lineCap = "round"; const br = (x0, y0, a, l, w) => { if (l < h * .06) return; const x1 = x0 + Math.cos(a) * l, y1 = y0 + Math.sin(a) * l; cx.lineWidth = w; cx.beginPath(); cx.moveTo(x0, y0); cx.lineTo(x1, y1); cx.stroke(); br(x1, y1, a - .42, l * .66, w * .62); br(x1, y1, a + .36, l * .62, w * .6); }; br(x, y, -1.57, h * .36, h * .05); };
+  const pine = (x, y, h, s) => { cx.strokeStyle = "#5d4a3a"; cx.lineWidth = h * .06; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(x, y); cx.quadraticCurveTo(x + h * .1 * s, y - h * .4, x - h * .04 * s, y - h * .85); cx.stroke(); for (const [dx, dy, w] of [[.2, .5, .24], [-.2, .62, .26], [.12, .76, .26], [-.05, .92, .24]]) { cx.fillStyle = "#2f5a41"; cx.beginPath(); cx.ellipse(x + dx * h * s, y - dy * h, w * h, h * .085, 0, 0, TAU); cx.fill(); cx.fillStyle = "#437456"; cx.beginPath(); cx.ellipse(x + dx * h * s, y - dy * h - h * .025, w * h * .8, h * .045, 0, 0, TAU); cx.fill(); } };
+  const cedar = (x, y, h) => { rect(x - h * .025, y - h * .2, h * .05, h * .2, "#5b4838"); for (let i = 0; i < 4; i++) { const w = h * (.21 - i * .04), b = y - h * (.13 + i * .2); poly([[x - w, b], [x, b - h * .34], [x + w, b]], i % 2 ? "#33614a" : "#2b553f"); } };
+  const win = (x, y, w, h, c, r, cc, col) => { cx.fillStyle = col || "rgba(214,232,240,.85)"; for (let i = 0; i < c; i++) for (let j = 0; j < r; j++) cx.fillRect(x + w * (i + .22) / c, y + h * (j + .24) / r, w / c * .56, h / r * .5); };
+  const bldg = (o, x, y) => { const w = o.w, h = o.h; rect(x, y - h, w, h, o.c); rect(x + w * .86, y - h, w * .14, h, shade(o.c, -.14)); win(x + 4, y - h + 6, w * .82, h - 34, Math.max(2, Math.round(w / 26)), Math.max(2, Math.round(h / 28))); rect(x, y - 26, w * .86, 26, shade(o.c, -.3)); rect(x + 5, y - 22, w * .34, 17, "#f5e9bd"); rect(x + w * .46, y - 22, w * .34, 17, "#cfe2e8"); rect(x - 2, y - 31, w * .9, 6, o.a); };
+  const house = (o, x, y) => { const w = o.w, h = o.h; rect(x, y - h, w, h, o.c); poly([[x - 8, y - h], [x + w * .16, y - h - h * .42], [x + w * .84, y - h - h * .42], [x + w + 8, y - h]], o.a); cx.strokeStyle = "rgba(0,0,0,.14)"; cx.lineWidth = 1; for (let i = 1; i < 4; i++) { cx.beginPath(); cx.moveTo(x - 8 + i * 5, y - h - h * .42 * i / 4); cx.lineTo(x + w + 8 - i * 5, y - h - h * .42 * i / 4); cx.stroke(); } rect(x + w * .12, y - h * .72, w * .28, h * .32, "#dbe9ee"); rect(x + w * .12 + w * .135, y - h * .72, 2, h * .32, "#7e8a8e"); rect(x + w * .58, y - h * .74, w * .2, h * .74, shade(o.c, -.35)); };
+  const ryokan = (o, x, y) => { const w = o.w * 1.35, h = o.h * 1.2; for (let f = 0; f < 3; f++) { const b = y - f * h * .4, ww = w * (1 - f * .1), xx = x + (w - ww) / 2; rect(xx, b - h * .32, ww, h * .32, "#efe3cb"); cx.fillStyle = "#7b5137"; for (let i = 0; i <= 6; i++) cx.fillRect(xx + ww * i / 6 - 1.5, b - h * .32, 3, h * .32); cx.fillRect(xx, b - h * .13, ww, 3); poly([[xx - 11, b - h * .32], [xx + 8, b - h * .43], [xx + ww - 8, b - h * .43], [xx + ww + 11, b - h * .32]], "#455a63"); } rect(x + w * .4, y - h * .26, w * .2, h * .26, "#8e2f25"); };
+  const crowdCols = ["#d9534a", "#2f6fab", "#f0c04a", "#3e8a63", "#8b5aa8", "#e88b3a", "#47525e", "#e9e4da", "#5fb0c4"];
+  const person = (x, y, h, c, i, wave) => { rect(x - h * .085, y - h * .4, h * .17, h * .4, "#39434e"); cx.fillStyle = c; cx.beginPath(); cx.ellipse(x, y - h * .56, h * .15, h * .24, 0, 0, TAU); cx.fill(); circ(x, y - h * .87, h * .105, "#e8bd98"); cx.fillStyle = i % 3 ? "#2c2623" : "#6d5b4c"; cx.beginPath(); cx.arc(x, y - h * .9, h * .108, Math.PI, TAU); cx.fill();
+    if (i % 2 === 0) { const a = -1.2 + Math.sin(tm * 9 + i * 1.7) * .35 * wave, hx = x + Math.cos(a) * h * .3, hy = y - h * .66 + Math.sin(a) * h * .3; cx.strokeStyle = c; cx.lineWidth = h * .07; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(x + h * .08, y - h * .66); cx.lineTo(hx, hy); cx.stroke(); cx.strokeStyle = "#8a7a62"; cx.lineWidth = 1.4; cx.beginPath(); cx.moveTo(hx, hy); cx.lineTo(hx, hy - h * .36); cx.stroke(); rect(hx, hy - h * .36, h * .25, h * .17, i % 4 ? "#fbfbf8" : "#d9382c"); if (i % 4) rect(hx, hy - h * .3, h * .25, h * .055, i % 4 === 2 ? "#2f6fab" : "#3e8a63"); } };
+  const spawn = (land, x, v) => {
+    const o = { x, land, r: rr(), r2: rr() }; const big = Math.min(1.25, H / 520);
+    const S = { city: [["bldg", 1]], town: [["house", .62], ["tree", .2], ["bldg", .18]], bridge: [["none", 1]], sea: [["pine", .55], ["none", .45]], seabridge: [["none", 1]], pine: [["pine", .85], ["house", .15]], hill: [["house", .35], ["tree", .65]], onsen: [["ryokan", .6], ["cedar", .4]], mountain: [["cedar", 1]], summit: [["cedar", .35], ["bush", .65]], lake: [["pine", .5], ["cedar", .3], ["none", .2]], campus: [["season", .8], ["none", .2]], camp: [["cedar", .7], ["bush", .3]] }[land] || [["tree", 1]];
+    let q = rr(); o.k = S[S.length - 1][0]; for (const [k, p] of S) { if (q < p) { o.k = k; break; } q -= p; }
+    o.w = (o.k === "bldg" ? 84 + rr() * 80 : 74 + rr() * 40) * big; o.h = (o.k === "bldg" ? (land === "city" ? 130 + rr() * 130 : 90 + rr() * 50) : o.k === "house" ? 56 + rr() * 18 : 90 + rr() * 60) * big;
+    o.c = pickc(o.k === "bldg" ? ["#c9c2b6", "#aebac2", "#d6cdbb", "#97a7b2", "#bda99a", "#e0ddd4"] : ["#efe6d6", "#e2d5c1", "#d9dfe0", "#eadfd0", "#cfc5b4"]); o.a = pickc(["#5a6a74", "#7b4a3c", "#3f5566", "#7f6f58", "#b04a35"]);
+    o.gap = o.k === "none" ? 90 : o.w * (o.k === "bldg" ? 1.04 : o.k === "cedar" ? .5 + rr() * .4 : o.k === "bush" ? .6 : 1.15 + rr() * .5); return o;
+  };
+  const pickc = a => a[Math.floor(rr() * a.length)];
+  const drawObj = (o, x, y, v) => { const s = v.season; switch (o.k) { case "bldg": bldg(o, x, y); break; case "house": house(o, x, y); break; case "ryokan": ryokan(o, x, y); break; case "pine": pine(x + o.w / 2, y, o.h, o.r > .5 ? 1 : -1); break; case "cedar": cedar(x + o.w / 2, y, o.h * 1.25); break; case "bush": cx.fillStyle = s === "winter" ? "#a08f64" : "#6f9a55"; cx.beginPath(); cx.ellipse(x + o.w / 2, y, o.w * .6, o.h * .2, 0, Math.PI, TAU); cx.fill(); break; case "tree": s === "winter" && o.r > .45 ? bare(x + o.w / 2, y, o.h * 1.1) : tree(x + o.w / 2, y, o.h, "#5b8a55"); break; case "season": if (s === "winter") bare(x + o.w / 2, y, o.h * 1.25); else tree(x + o.w / 2, y, o.h * 1.2, s === "spring" ? "#f0b7c8" : s === "autumn" ? (o.r > .5 ? "#d98a35" : "#b8482f") : "#4f8f4d"); break; } };
+  const strip = (name, spd, y, make, draw) => {
+    const l = layers[name] || (layers[name] = { list: [], end: null }); const off = scroll * spd; if (l.end == null || l.end < off - 200) { l.list = []; l.end = off - 160; }
+    while (l.end < off + W + 260) { const o = make(l.end); l.list.push(o); l.end += o.gap; }
+    while (l.list.length && l.list[0].x + 340 < off) l.list.shift();
+    for (const o of l.list) draw(o, o.x - off, y);
+  };
+
+  /* ---- 選手 ---- */
+  const limb = (x0, y0, x1, y1, w0, w1, c) => { const a = Math.atan2(y1 - y0, x1 - x0) + Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a); poly([[x0 + ca * w0, y0 + sa * w0], [x1 + ca * w1, y1 + sa * w1], [x1 - ca * w1, y1 - sa * w1], [x0 - ca * w0, y0 - sa * w0]], c); circ(x0, y0, w0, c); circ(x1, y1, w1, c); };
+  const SKIN = ["#e3b18a", "#d8a27a", "#e9bd98", "#cf9870"], HAIR = ["#1f1b1a", "#2b2320", "#3a2c25"];
+  const runner = (x, y, h, ph, o) => {
+    const sk = SKIN[(o.look || 0) % 4], skd = shade(sk, -.2), hair = HAIR[(o.look || 0) % 3], c1 = o.c1, c1d = shade(c1, -.22), tired = o.tired || 0, stand = o.stand;
+    const sw = stand ? 0 : 1, lean = stand ? .02 : .13 + tired * .08;
+    const reachY = p => { if (stand) return h * .5; const th = .2 + .74 * Math.sin(p), kn = .22 + 1.45 * Math.pow(Math.max(0, Math.cos(p + .25)), 1.25); return (Math.cos(th) + Math.cos(th - kn)) * h * .245; };
+    const low = Math.max(reachY(ph), reachY(ph + Math.PI)), hipH = stand ? h * .5 : low + h * .03 + Math.pow(Math.abs(Math.sin(ph + .35)), 3) * h * .035;
+    cx.fillStyle = "rgba(20,28,32,.24)"; cx.beginPath(); cx.ellipse(x + h * .02, y + h * .01, h * (.2 + .05 * Math.cos(ph * 2) * sw), h * .026, 0, 0, TAU); cx.fill();
+    const hx = x, hy = y - hipH, nx = hx + Math.sin(lean) * h * .33, ny = hy - Math.cos(lean) * h * .33;
+    const leg = p => { const th = stand ? .05 : .2 + .74 * Math.sin(p), kn = stand ? .06 : .22 + 1.45 * Math.pow(Math.max(0, Math.cos(p + .25)), 1.25); const kx = hx + Math.sin(th) * h * .245, ky = hy + Math.cos(th) * h * .245, sa = th - kn, fx = kx + Math.sin(sa) * h * .245, fy = ky + Math.cos(sa) * h * .245; return { kx, ky, fx, fy, sa, th }; };
+    const drawLeg = (l, far) => { const s = far ? skd : sk; limb(hx, hy, l.kx, l.ky, h * .058, h * .037, s); limb(l.kx, l.ky, l.fx, l.fy, h * .037, h * .02, s); limb(hx, hy, L(hx, l.kx, .52), L(hy, l.ky, .52), h * .066, h * .06, far ? shade(o.c3 || c1, -.32) : shade(o.c3 || c1, -.1));
+      limb(L(l.kx, l.fx, .82), L(l.ky, l.fy, .82), l.fx, l.fy, h * .024, h * .022, "#f4f4f0"); const fa = l.sa + 1.32, ex = l.fx + Math.sin(fa) * h * .085, ey = l.fy + Math.cos(fa) * h * .085, bx = l.fx - Math.sin(fa) * h * .03, by = l.fy - Math.cos(fa) * h * .03 + h * .012; limb(bx, by, ex, ey + h * .004, h * .026, h * .017, far ? shade(o.shoe || "#ff5a7a", -.25) : (o.shoe || "#ff5a7a")); };
+    const shx = L(hx, nx, .9), shy = L(hy, ny, .9);
+    const drawArm = (p, far) => { let a = stand ? .25 : -.15 - .72 * Math.sin(p), e = stand ? .3 : 1.62 - .25 * Math.sin(p); if (o.reach && !far) { a = o.reach > 0 ? 1.45 : -1.25; e = .15; } const ex = shx + Math.sin(a) * h * .155, ey = shy + Math.cos(a) * h * .155, f = a + e, wx = ex + Math.sin(f) * h * .15, wy = ey + Math.cos(f) * h * .15; const s = far ? skd : sk; limb(shx, shy, ex, ey, h * .036, h * .026, s); if (o.sleeve) limb(ex, ey, wx, wy, h * .029, h * .023, far ? shade(o.sleeve, -.2) : o.sleeve); else limb(ex, ey, wx, wy, h * .026, h * .017, s); circ(wx + Math.sin(f) * h * .015, wy + Math.cos(f) * h * .015, h * .024, o.glove || s); return [wx, wy]; };
+    const l1 = leg(ph), l2 = leg(ph + Math.PI); const fw = Math.sin(ph + .6) * h * .02;
+    drawArm(ph, true); drawLeg(l2, true);
+    /* 胴 */
+    const px = -Math.cos(lean), dir = [Math.sin(lean), -Math.cos(lean)], nor = [Math.cos(lean), Math.sin(lean)]; const pt = (u, w) => [hx + dir[0] * u * h + nor[0] * w * h, hy + dir[1] * u * h + nor[1] * w * h];
+    const body = [pt(-.05, -.072), pt(.12, -.066), pt(.24, -.082), pt(.315, -.05), pt(.335, .0), pt(.31, .045), pt(.24, .082), pt(.12, .068), pt(-.05, .07)];
+    cx.beginPath(); cx.moveTo(...body[0]); cx.lineTo(...body[1]); cx.quadraticCurveTo(...body[2], ...body[3]); cx.lineTo(...body[4]); cx.lineTo(...body[5]); cx.quadraticCurveTo(...body[6], ...body[7]); cx.lineTo(...body[8]); cx.closePath(); cx.fillStyle = c1; cx.fill();
+    cx.save(); cx.clip(); poly([pt(-.06, -.09), pt(.34, -.1), pt(.34, -.045), pt(-.06, -.03)], c1d); poly([pt(.03, -.1), pt(.065, -.1), pt(.065, .1), pt(.03, .1)], o.c2); cx.restore();
+    if (o.bib !== false) { const b = [pt(.215, -.01), pt(.215, .068), pt(.115, .062), pt(.115, -.014)]; poly(b, "#fdfdfb"); cx.save(); cx.translate(...pt(.165, .027)); cx.rotate(lean); cx.fillStyle = "#1a2226"; cx.font = `700 ${h * .062}px 'Barlow Semi Condensed',sans-serif`; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText(o.no || "", 0, 0); cx.restore(); }
+    if (o.sash && !o.noSash) { const a = pt(.318, -.02), b = pt(.02, .064), sw2 = h * .021; cx.strokeStyle = "rgba(10,20,25,.35)"; cx.lineWidth = sw2 * 2 + h * .008; cx.lineCap = "butt"; cx.beginPath(); cx.moveTo(...a); cx.quadraticCurveTo(...pt(.17, .1), ...b); cx.stroke(); cx.strokeStyle = o.sash; cx.lineWidth = sw2 * 2; cx.stroke(); const c = pt(.03, -.07); cx.lineWidth = sw2 * 1.7; cx.beginPath(); cx.moveTo(...pt(.05, -.055)); cx.quadraticCurveTo(c[0] - h * .06, c[1] + h * .01 + fw, c[0] - h * .12, c[1] + h * .05 + fw * 2); cx.stroke(); }
+    drawLeg(l1, false);
+    /* 頭 */
+    const hd = pt(.43, .022 + tired * .02), rd = h * .062; limb(...pt(.32, .0), ...pt(.39, .012), h * .03, h * .028, skd); cx.fillStyle = sk; cx.beginPath(); cx.ellipse(hd[0], hd[1], rd * .92, rd * 1.12, lean, 0, TAU); cx.fill(); poly([[hd[0] + rd * .8, hd[1] - rd * .1], [hd[0] + rd * 1.12, hd[1] + rd * .22], [hd[0] + rd * .78, hd[1] + rd * .34]], sk);
+    cx.fillStyle = hair; cx.beginPath(); cx.arc(hd[0] - rd * .06, hd[1] - rd * .2, rd * 1.03, Math.PI * .78, Math.PI * 1.93); cx.quadraticCurveTo(hd[0] + rd * .3, hd[1] - rd * .45, hd[0] - rd * .02, hd[1] - rd * .3); cx.lineTo(hd[0] - rd * .28, hd[1] + rd * .15); cx.closePath(); cx.fill();
+    if (o.look % 5 === 2) { cx.strokeStyle = o.c2; cx.lineWidth = rd * .3; cx.beginPath(); cx.moveTo(hd[0] - rd * .95, hd[1] - rd * .25); cx.lineTo(hd[0] + rd * .85, hd[1] - rd * .5); cx.stroke(); } circ(hd[0] - rd * .12, hd[1] + rd * .12, rd * .2, skd);
+    cx.fillStyle = "#20191a"; cx.fillRect(hd[0] + rd * .48, hd[1] - rd * .16, rd * .2, rd * (tired > .5 ? .1 : .26)); cx.fillStyle = "#8a4a3d"; cx.beginPath(); cx.ellipse(hd[0] + rd * .62, hd[1] + rd * .55, rd * .2, rd * (.08 + tired * .14), 0, 0, TAU); cx.fill();
+    const hand = drawArm(ph + Math.PI, false); if (o.hold) { cx.strokeStyle = o.sash; cx.lineWidth = h * .04; cx.beginPath(); cx.moveTo(hand[0] - h * .05, hand[1] + fw); cx.quadraticCurveTo(hand[0], hand[1] - h * .02, hand[0] + h * .16, hand[1] + h * .03 - fw); cx.stroke(); }
+    if (tired > .35 && !stand) { cx.fillStyle = "rgba(190,226,240,.9)"; for (let i = 0; i < 3; i++) { const q = (tm * 1.7 + i * .33) % 1; circ(hd[0] - rd * (1.1 + q * 1.8), hd[1] - rd * .3 + q * rd * 1.7, rd * .13 * (1 - q * .5), "rgba(190,226,240,.9)"); } }
+    return { hx: hd[0], hy: hd[1] - rd * 1.4 };
+  };
+  const car = (x, y, s, c, coach) => { rect(x, y - s * .62, s * 1.75, s * .5, "#eef1f2"); poly([[x + s * .02, y - s * .6], [x + s * .1, y - s * 1.06], [x + s * 1.22, y - s * 1.06], [x + s * 1.55, y - s * .6]], "#eef1f2"); poly([[x + s * .72, y - s * .64], [x + s * .72, y - s * .99], [x + s * 1.18, y - s * .99], [x + s * 1.44, y - s * .64]], "#4a5f6b"); rect(x + s * .16, y - s * .99, s * .46, s * .35, "#4a5f6b"); rect(x, y - s * .42, s * 1.75, s * .1, c); rect(x + s * 1.68, y - s * .5, s * .08, s * .1, "#ffe9a8"); if (coach) { circ(x + s * .98, y - s * .82, s * .105, "#e0ae88"); cx.fillStyle = "#2b3a45"; cx.beginPath(); cx.arc(x + s * .98, y - s * .86, s * .11, Math.PI, TAU); cx.fill(); poly([[x + s * 1.1, y - s * .78], [x + s * 1.34, y - s * .88], [x + s * 1.34, y - s * .68]], "#f0c04a"); } for (const w of [.36, 1.38]) { circ(x + s * w, y - s * .12, s * .16, "#20272b"); circ(x + s * w, y - s * .12, s * .075, "#aeb8bd"); } };
+  const bike = (x, y, s) => { circ(x + s * .2, y - s * .2, s * .2, "#22292d"); circ(x + s * 1.1, y - s * .2, s * .2, "#22292d"); circ(x + s * .2, y - s * .2, s * .09, "#c3cbd0"); circ(x + s * 1.1, y - s * .2, s * .09, "#c3cbd0"); poly([[x + s * .1, y - s * .5], [x + s * .7, y - s * .62], [x + s * 1.1, y - s * .5], [x + s * .95, y - s * .26], [x + s * .35, y - s * .24]], "#fbfcfc"); poly([[x + s * .84, y - s * .55], [x + s * 1.06, y - s * .84], [x + s * 1.02, y - s * .5]], "#cfe0e8"); limb(x + s * .52, y - s * .58, x + s * .62, y - s * .96, s * .12, s * .13, "#2b5f94"); limb(x + s * .62, y - s * .9, x + s * .92, y - s * .68, s * .06, s * .045, "#2b5f94"); circ(x + s * .66, y - s * 1.14, s * .13, "#fbfcfc"); rect(x + s * .68, y - s * 1.18, s * .12, s * .09, "#33424c"); rect(x, y - s * .6, s * .1, s * .1, "#d23a2e"); };
+
+  /* ---- 1 コマ ----
+     v: {land, hour, weather, season, grade, speed, crowd, me, others[], relay, water, title} */
+  const draw = (v, dt) => {
+    if (!cx) return; dt = Math.min(.05, dt); tm += v.reduced ? 0 : dt; const vel = v.stop ? 0 : (v.speed || 1); if (!v.reduced) scroll += dt * vel * H * .62;
+    if (v.land !== curLand) { if (v.jump || !curLand) { layers = {}; bdA = {}; } curLand = v.land; }
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0); drawSky(v); drawBack(v, v.jump ? 9 : dt);
+    const tgt = -Math.atan((v.grade || 0) * 2.1); ang += (tgt - ang) * (v.jump ? 1 : Math.min(1, dt * 1.6));
+    const rh = RH(), roadY = H * (W < 600 ? .75 : .765) - (v.lift || 0), mx = W * (v.mx || (W < 600 ? .34 : .36));
+    cx.save(); cx.translate(mx, roadY); cx.rotate(ang); cx.translate(-mx, -roadY);
+    const X0 = -W * .3, WW = W * 1.6, br = v.land === "bridge" || v.land === "seabridge";
+    const ground = { city: "#c7c6bf", town: "#bfc2ab", bridge: "#b9bfc0", seabridge: "#b9bfc0", sea: "#d8cba4", pine: "#b7b98a", hill: "#a9b58c", onsen: "#a8ab90", mountain: "#8fa17c", summit: "#b9ad7c", lake: "#a9b28d", campus: "#9dbb77", camp: "#8fb06c" }[v.land] || "#b8bda6";
+    const gy = roadY - rh * .56;
+    if (!br) rect(X0, gy, WW, H * 1.4, v.snow ? "#eef3f5" : ground); else { rect(X0, gy, WW, rh * .3, "#c3cacb"); cx.fillStyle = "#93a3a8"; for (let i = 0; i < 30; i++) { const x = ((i * 90 - scroll * .8) % (WW) + WW) % WW + X0; cx.fillRect(x, gy - rh * .28, 5, rh * .28); } rect(X0, gy - rh * .3, WW, 5, "#93a3a8"); rect(X0, gy - rh * .16, WW, 3, "#93a3a8"); }
+    /* 建物と木 */
+    cx.save(); cx.translate(-W * .15, 0); strip("mid", .55, gy + 3, x => spawn(v.land, x, v), (o, x, y) => drawObj(o, x, y, v)); cx.restore();
+    /* 歩道と観客 */
+    if (!br) rect(X0, gy, WW, rh * .1, v.snow ? "#e3e9ec" : v.land === "mountain" || v.land === "campus" || v.land === "camp" ? shade(ground.length === 7 ? ground : "#99aa88", -.08) : "#cfcdc4");
+    if (v.crowd > 0) { cx.save(); cx.translate(-W * .15, 0); strip("crowd", .8, gy + rh * .12, x => ({ x, gap: 13 + rr() * 16 + (rr() > v.crowd ? 90 + rr() * 240 : 0), c: pickc(crowdCols), i: Math.floor(rr() * 12), s: .5 + rr() * .1 }), (o, x, y) => person(x, y, rh * o.s, o.c, o.i, v.reduced ? 0 : 1)); cx.restore(); }
+    if (!br && v.land !== "campus" && v.land !== "camp") { cx.fillStyle = "#e9edee"; cx.fillRect(X0, gy + rh * .13, WW, rh * .035); for (let i = 0; i < 40; i++) { const x = ((i * 70 - scroll * .9) % WW + WW) % WW + X0; cx.fillStyle = "#aeb8bb"; cx.fillRect(x, gy + rh * .13, 4, rh * .11); } }
+    /* 路面 */
+    const ry = gy + rh * .24, dirt = v.land === "campus" || v.land === "camp"; rect(X0, ry, WW, H, dirt ? "#c79a72" : v.weather === "小雨" ? "#5c666b" : "#70787c"); rect(X0, ry, WW, 3, dirt ? "#e6cdb2" : "#e8ecec");
+    if (v.weather === "小雨") { cx.fillStyle = "rgba(210,226,232,.2)"; for (let i = 0; i < 12; i++) { const x = ((i * 190 - scroll) % WW + WW) % WW + X0; cx.beginPath(); cx.ellipse(x, ry + rh * (.3 + i % 4 * .22), 60, 5, 0, 0, TAU); cx.fill(); } }
+    cx.fillStyle = dirt ? "rgba(255,255,255,.75)" : "#eef1f0"; const ly = roadY + rh * .36; if (dirt) { cx.fillRect(X0, ly, WW, 4); cx.fillRect(X0, ly - rh * .5, WW, 3); } else for (let i = 0; i < 16; i++) { const x = ((i * 170 - scroll) % (WW) + WW) % WW + X0; poly([[x, ly], [x + 86, ly], [x + 82, ly + 7], [x - 5, ly + 7]], "#eef1f0"); }
+    /* 中継所・ゴール */
+    if (v.relay) { const lx = v.relay.x != null ? mx + v.relay.x : W * .62; poly([[lx, ry + 3], [lx + 12, ry + 3], [lx - 4, H * 1.3], [lx - 22, H * 1.3]], "#fff"); const bx = v.stop ? Math.min(lx + 10, W - rh * 1.4) : lx + 10; rect(bx + 8, gy - rh * .62, 5, rh * .85, "#8b959a"); rect(bx + 8 + rh * 1.25, gy - rh * .62, 5, rh * .85, "#8b959a"); rect(bx, gy - rh * .74, rh * 1.33, rh * .24, "#12302a"); cx.fillStyle = "#fff"; cx.font = `700 ${rh * .135}px 'Zen Kaku Gothic New',sans-serif`; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText(v.relay.name, bx + rh * .665, gy - rh * .615); }
+    if (v.water != null) { const x = mx + v.water; for (let i = 0; i < 3; i++) person(x + i * 26, gy + rh * .22, rh * .62, "#3a86c8", i * 2, 1); }
+    if (v.mark) { const x = mx + v.mark.x; rect(x, gy - rh * .5, 4, rh * .7, "#8b959a"); rect(x - rh * .34, gy - rh * .62, rh * .72, rh * .2, "#1f5c8c"); cx.fillStyle = "#fff"; cx.font = `700 ${rh * .105}px 'Zen Kaku Gothic New',sans-serif`; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText(v.mark.name, x + rh * .02, gy - rh * .515); }
+    /* 選手（奥の車線から手前へ） */
+    const all = (v.others || []).map(o => ({ ...o, x: mx + o.dx, lane: o.lane })), labels = []; if (v.me) all.push({ ...v.me, x: mx, lane: 0, isMe: true }); all.sort((a, b) => a.lane - b.lane);
+    if (v.car) car(Math.max(-rh * .9, mx - rh * 2.3 + Math.sin(tm * .7) * 6), roadY - rh * .08, rh * .74, v.me ? v.me.sash : "#c23a1a", true);
+    if (v.lead) bike(mx + rh * 1.75 + Math.sin(tm * .5) * 8, roadY - rh * .12, rh * .62);
+    for (const o of all) { const hh = rh * (1 + o.lane * .05), yy = roadY + o.lane * rh * .1; if (o.x < -rh || o.x > W * 1.15 + rh) continue; const cad = (o.stand ? 0 : tm * (8.9 + (o.look % 7) * .13) + (o.ph || 0)); const p = runner(o.x, yy, hh, cad, o); if (o.label) labels.push({ x: p.hx, y: p.hy, t: o.label, me: o.isMe }); }
+    /* 名札（重なるときは上へ） */
+    cx.font = `700 ${Math.max(11, Math.min(13, rh * .075))}px 'Zen Kaku Gothic New','Hiragino Sans',sans-serif`; cx.textAlign = "center"; cx.textBaseline = "middle"; labels.sort((a, b) => (b.me ? 1 : 0) - (a.me ? 1 : 0)); const put = [];
+    for (const l of labels) { const w = cx.measureText(l.t).width + 14; let y = l.y - 14; for (let g = 0; g < 7; g++) { if (put.some(q => Math.abs(q.x - l.x) < (q.w + w) / 2 + 3 && Math.abs(q.y - y) < 20)) y -= 21; } put.push({ x: l.x, y, w }); cx.fillStyle = l.me ? "#c23a1a" : "rgba(12,26,34,.88)"; cx.fillRect(l.x - w / 2, y - 10, w, 20); cx.fillStyle = "#fff"; cx.fillText(l.t, l.x, y + .5); }
+    cx.restore();
+    /* 雨・雪・花びら */
+    const pn = v.reduced ? 0 : v.weather === "雪" ? 90 : v.weather === "小雨" ? 110 : v.season === "spring" ? 26 : 0;
+    for (let i = 0; i < pn; i++) { const sx = i * 137.5, sp = v.weather === "小雨" ? 620 : 60 + i % 5 * 18; const x = ((sx - tm * (v.weather === "小雨" ? 140 : 70 + vel * 90)) % (W + 40) + W + 40) % (W + 40) - 20, y = (i * 71 + tm * sp) % (H + 20) - 10; if (v.weather === "小雨") { cx.strokeStyle = "rgba(225,236,242,.5)"; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x - 3, y + 13); cx.stroke(); } else circ(x + Math.sin(tm + i) * 6, y, v.weather === "雪" ? 1.6 + i % 3 : 2.4, v.weather === "雪" ? "rgba(255,255,255,.92)" : "#f6cdd9"); }
+  };
+  return { init, resize, draw, size: () => ({ W, H, rh: RH() }) };
+})();
+
+/* 駅伝監督：進行と画面 */
+(() => {
+  "use strict";
+  const E = Engine, { LEGS, fmt, gapFmt, clamp, pick, rnd, gauss } = E;
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  /* 数と単位の間を改行しない空白にする（KG1 content） */
+  const NB = s => s.replace(/(\d) (?=[^\d\s<])/g, "$1\u00a0").replace(/(第|約|標高差|残り|年) (?=\d)/g, "$1\u00a0");
+  const T = h => ("" + h).replace(/(^|>)([^<]+)/g, (m, a, b) => a + NB(b));
+  const set = (el, h) => { el.innerHTML = T(h); };
+  const KEY = "ekiden-kantoku", VER = 1;
+  let S = null, rc = null, mode = "start", win = "", playing = false, spd = 80, last = 0, asked = null, anim = null, still = {}, tickT = [], uiT = 0, prevRank = 0, shoutOn = false, lookDx = new Map();
+  const opt = { sfx: false, mode: "auto", reduce: false };
+  const reduced = () => opt.reduce || KG1.reducedMotion();
+
+  const IC = {
+    train: '<path d="M4 18c3-1 3-5 6-5s3 3 6 3 4-2 4-2"/><circle cx="13" cy="5.5" r="1.8"/><path d="M8 10l4-2 2 3 3 1"/>', men: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.5-3.5 2.7-5.5 5.5-5.500s5 2 5.5 5.5"/><path d="M15.5 5.500a3 3 0 0 1 0 5M17 13.800c2 .6 3.2 2.4 3.5 5.2"/>', cup: '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4c0 3 1 4.5 3.3 5M17 6h3c0 3-1 4.5-3.3 5M12 14v4M8.5 20h7"/>', log: '<path d="M6 3.500h9l3.5 3.500V20.500H6z"/><path d="M9 11h6.500M9 14.500h6.500M9 8h3"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3.500v3M12 17.500v3M3.5 12h3M17.5 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/>',
+    rank: '<path d="M4 20V13h5v7M9.5 20V6h5v14M15 20v-9h5v9"/>', leg: '<path d="M3 18l5-3 3-6 3 4 3-7 4 12z"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', play: '<path d="M8 5v14l11-7z"/>', pause: '<path d="M8 5v14M16 5v14"/>', skip: '<path d="M5 5v14l9-7zM18 5v14"/>',
+  };
+  const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+  const mk = (c1, sash) => `<svg class="mk" viewBox="0 0 34 34" aria-hidden="true"><path d="M8 4h5c1 3 7 3 8 0h5v26H8z" fill="${c1}" stroke="#fff" stroke-width="1.5"/><path d="M11 5l14 21v4L8.8 6z" fill="${sash}"/></svg>`;
+
+  /* ---------- 保存 ---------- */
+  const save = () => { try { const o = { ...S, rng: E.R.s, nid: E.getNid(), ver: VER, race: null }; if (rc) o.race = { ...rc, T: rc.T.map(t => ({ ...t, rs: undefined })) }; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} };
+  const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); if (!o || o.ver !== VER || !o.me || !Array.isArray(o.me.roster) || !Array.isArray(o.teams)) return null; return o; } catch (e) { return null; } };
+  const saveOpt = () => { try { localStorage.setItem(KEY + "-opt", JSON.stringify(opt)); } catch (e) {} };
+  const loadOpt = () => { try { Object.assign(opt, JSON.parse(localStorage.getItem(KEY + "-opt")) || {}); } catch (e) {} KG1.setMode(opt.mode, KEY + "-mode"); KG1.sfx(!!opt.sfx); };
+  const relink = () => { const m = new Map(allTeams().map(t => [t.id, t])); rc.T.forEach(t => { t.rs = Object.fromEntries(m.get(t.id).roster.map(r => [r.id, r])); }); };
+
+  /* ---------- 選択肢 ---------- */
+  const STYLES = [
+    { k: "seed", nm: "シード権を守る中堅校", tag: "本大会から始められる", tx: "前回 9 位。層はほどほどで、次の柱が要る。", lv: 1721, rep: 58, seeded: true },
+    { k: "old", nm: "山に強い古豪", tag: "予選会から", tx: "上りの得意な選手が集まる伝統校。平地の速さが足りない。", lv: 1730, rep: 62, seeded: false, bias: { up: 14, guts: 6 } },
+    { k: "new", nm: "伸びしろの大きい新興校", tag: "予選会から", tx: "1・2 年生が中心。いまは遅いが、よく伸びる。", lv: 1736, rep: 42, seeded: false, bias: { sta: -5 }, pot: .22 },
+  ];
+  const DIFF = [["やさしい", "故障とブレーキ（急な失速）が起きない。声かけはいつでもできる。"], ["標準", "故障と体調の波がある。声かけは 5・10・15 km と残り 3 km・残り 1 km だけ。"], ["現実的", "標準に加えて、脱水や低体温のブレーキが起きる。残り体力は数字で見えない。"]];
+  const KITS = [["#254f43", "#ffffff", "#f2c400"], ["#1f3f8a", "#ffffff", "#f07b1a"], ["#a3202a", "#ffffff", "#f6e6b0"], ["#6b2f7f", "#ffe28a", "#ffffff"], ["#0f7f8c", "#ffffff", "#ff6b5a"], ["#f4f5f2", "#1f3f8a", "#c23a1a"], ["#22262a", "#e2b33a", "#e2b33a"], ["#e77a2b", "#ffffff", "#1d3a6b"]];
+  const MENU = {
+    int: { nm: "スピード練習", tx: "トラックで 1000 m を繰り返す", spd: 1, sta: .25, up: 0, dn: 0, guts: .2, fat: 13 },
+    dist: { nm: "距離走", tx: "30 km を集団で走る", spd: .4, sta: 1, up: .1, dn: .1, guts: .4, fat: 14 },
+    hill: { nm: "坂の練習", tx: "上りと下りを走り込む", spd: .4, sta: .3, up: 1, dn: .8, guts: .5, fat: 14 },
+    jog: { nm: "ジョグ中心", tx: "疲れを増やさずに土台を作る", spd: .4, sta: .45, up: 0, dn: 0, guts: 0, fat: -3 },
+    rest: { nm: "休養", tx: "思い切って休む", spd: .05, sta: 0, up: 0, dn: 0, guts: 0, fat: -28 },
+  };
+  const INT = [["軽め", .65, .55], ["標準", 1, 1], ["追い込む", 1.4, 1.65]];
+  const MON = { 4: ["新入生が入寮した。1 年が始まる", "spring"], 5: ["春の対校戦。走り込みの土台を作る", "spring"], 6: ["記録会の季節。蒸し暑くなる", "summer"], 7: ["前期の試験と練習を両立させる", "summer"], 8: ["夏合宿。1 年でいちばん伸びる月", "summer"], 9: ["夏の疲れが出やすい", "autumn"], 10: ["予選会の月", "autumn"], 11: ["10000 m の記録会。選考が大詰め", "autumn"], 12: ["調整の月。疲れを抜いて区間を決める", "winter"], 13: ["本大会", "winter"] };
+  const FOC = { "": "なし", spd: "スピード", sta: "持久力", up: "上り", dn: "下り" };
+
+  const allTeams = () => [S.me, ...S.teams];
+  const me = () => S.me;
+  const roster = () => S.me.roster;
+  const byId = id => roster().find(r => r.id === id);
+  const avg10 = t => { const a = t.roster.filter(r => !r.inj).map(r => r.spd).sort((x, y) => x - y).slice(0, 10); return a.reduce((x, y) => x + y, 0) / Math.max(1, a.length); };
+  const log = (t, c) => { S.log.unshift({ y: S.year, m: S.month, t, c }); S.log.length = Math.min(S.log.length, 120); };
+  const mLabel = m => m === 13 ? "1 月" : `${m} 月`;
+
+  /* ================= 開始画面 ================= */
+  const st = { name: "武蔵台大", kit: 0, style: 0, diff: 1 };
+  const startScreen = () => {
+    mode = "start"; $("#game").inert = true; const sv = load();
+    let el = $("#start"); if (!el) { el = document.createElement("main"); el.id = "start"; document.body.append(el); }
+    set(el, `<div class="top"><canvas id="scv" role="img" aria-label="海沿いの道を走る 3 人の選手"></canvas><div class="ttl"><h1 class="kg1-disp">駅伝監督</h1><p>10 人で 217.1 km。育てて、並べて、車から声をかける。</p></div></div>
+      <div class="body">
+        ${sv ? `<div class="cta"><button class="kg1-btn is-cta" id="cont">続きから始める（${esc(sv.me.name)}・${sv.year} 年目 ${mLabel(sv.month)}）</button><span class="hint">新しく始めると、いまの記録は消える。</span></div>` : ""}
+        <div class="stack">
+          <div class="kg1-field"><label for="tn">大学の名前</label><input type="text" id="tn" maxlength="10" value="${esc(st.name)}" autocomplete="off"></div>
+          <div><div class="kg1-h">ユニフォームと襷</div><div class="sw sec" role="radiogroup" aria-label="ユニフォームと襷の色">${KITS.map((k, i) => `<button role="radio" aria-checked="${i === st.kit}" aria-label="色 ${i + 1}" data-kit="${i}" style="background:${k[0]};--s:${k[2]}"></button>`).join("")}</div></div>
+          <div><div class="kg1-h">難しさ</div><div class="kg1-seg is-wide sec" id="df">${DIFF.map((d, i) => `<button aria-pressed="${i === st.diff}">${d[0]}</button>`).join("")}</div><p class="sec" id="dfx">${DIFF[st.diff][1]}</p></div>
+        </div>
+        <div class="stack"><div><div class="kg1-h">どの大学から始めるか</div><div class="kg1-picks sec" role="radiogroup" aria-label="大学の型" style="grid-template-columns:1fr">${STYLES.map((s, i) => `<button class="kg1-pick" role="radio" aria-checked="${i === st.style}" data-sty="${i}"><span class="t1"><b>${s.nm}</b><span>${s.tag}</span></span><span class="t2">${s.tx}</span></button>`).join("")}</div></div>
+          <p class="hint">大学・選手・大会はすべて架空。区間の距離と記録の水準は、実際の東京〜箱根の往復駅伝の公表値に合わせた。</p></div>
+        <div class="cta"><button class="kg1-btn ${sv ? "is-primary is-wide" : "is-cta"}" id="go">${sv ? "新しく始める" : "監督に就く（4 月から）"}</button></div>
+      </div>`);
+    el.hidden = false; Scene.init($("#scv"));
+    $("#tn").oninput = e => { st.name = e.target.value; };
+    $$("[data-kit]").forEach(b => b.onclick = () => { st.kit = +b.dataset.kit; $$("[data-kit]").forEach(x => x.setAttribute("aria-checked", x === b)); });
+    $$("[data-sty]").forEach(b => b.onclick = () => { st.style = +b.dataset.sty; $$("[data-sty]").forEach(x => x.setAttribute("aria-checked", x === b)); });
+    KG1.seg($("#df"), i => { st.diff = i; set($("#dfx"), DIFF[i][1]); });
+    $("#go").onclick = () => sv ? confirmSheet("新しく始めるか", "いまの記録は消えて、元に戻せない。", "記録を消して新しく始める", newGame) : newGame();
+    if (sv) $("#cont").onclick = () => { S = sv; E.R.s = sv.rng; E.setNid(sv.nid); rc = S.race; S.race = null; if (rc) relink(); enter(); };
+  };
+  const newGame = () => {
+    const sty = STYLES[st.style], k = KITS[st.kit], used = new Set(); E.R.s = (Date.now() ^ (Math.random() * 1e9)) | 0; E.setNid(1);
+    const ai = E.UNIV.filter(u => u[0] !== "武蔵台大").map((u, i) => { const t = E.mkTeam(u, i, used); t.base = E.levelBase(i); return t; });
+    const mine = { id: 99, name: (st.name.trim() || "武蔵台大").slice(0, 10), c1: k[0], c2: k[1], sash: k[2], roster: [] };
+    for (let g = 1; g <= 4; g++) for (let i = 0; i < 5; i++) { const r = E.mkRunner(sty.lv + 7 + (2.5 - g) * 12 + (i - 2) * 8, 9, g, used, sty.bias); if (sty.pot) r.pot = clamp(r.pot + sty.pot, .4, 2); mine.roster.push(r); }
+    const seeds = ai.slice(0, sty.seeded ? 9 : 10).map(t => t.id); if (sty.seeded) seeds.push(99);
+    S = { year: 1, month: 4, me: mine, teams: ai, sty: st.style, diff: st.diff, rep: sty.rep, seeds, inRace: sty.seeded, menu: "dist", int: 1, order: null, log: [], hist: [], best: {}, swaps: [0, 0], ev: null, guide: 0 };
+    rc = null; log(`${mine.name}の監督に就いた。${sty.seeded ? "シード権があり、本大会に出られる。" : "10 月の予選会で 10 位以内に入れば本大会に出られる。"}`, "is-event"); save(); enter(true);
+  };
+  const enter = first => {
+    const el = $("#start"); if (el) el.hidden = true; $("#game").inert = false; Scene.init($("#cv")); still = { jump: true }; tickT = []; drawTick();
+    if (rc) { mode = "race"; win = ""; frame(); if (S.phase === "am") return orderScreen(2); if (S.phase === "day1") return day1Result(); if (S.phase === "final") return finalResult(); return relaySheet(true); }
+    mode = "season"; win = innerWidth >= 920 && S.month <= 12 ? "train" : ""; frame();
+    if (S.phase === "am1") return orderScreen(1); if (S.phase === "spring") return springScreen();
+    if (first) openSheet(`<p class="eyebrow">就任</p><h2>目標は、まず 10 位以内（シード権）</h2><p class="lead">4 月から 12 月まで、月ごとに練習を決めて選手を伸ばす。1 月 2 日・3 日の本大会では 10 人を区間に並べ、運営管理車から声をかけて走りを動かす。</p><ul class="lead" style="margin:0;padding-left:1.2em"><li>練習で伸びるほど疲れもたまる。疲れは故障と当日の不調につながる。</li><li>5 区は上り、6 区は下りの力で数分の差がつく。早めに育てる。</li><li>10 位以内なら、来年は予選会を走らずに出られる。</li></ul><div class="foot"><button class="kg1-btn is-primary" data-x>4 月の練習を決める</button></div>`);
+  };
+
+  /* ================= 共通の窓 ================= */
+  const ov = () => $("#ov");
+  const openSheet = (html, o = {}) => { const b = $("#sh"); b.className = "kg1-sheet" + (o.wide ? " wide" : ""); set(b, html); b.scrollTop = 0; KG1.sheet(ov(), true, { required: !!o.required }); b.tabIndex = -1; b.focus({ preventScroll: true }); b.scrollTop = 0; b.querySelectorAll("[data-x]").forEach(x => x.onclick = () => { closeSheet(); o.then && o.then(); }); return b; };
+  const closeSheet = () => KG1.sheet(ov(), false);
+  const confirmSheet = (h, t, y, fn) => { openSheet(`<h2>${h}</h2><p class="lead">${t}</p><div class="foot"><button class="kg1-btn" data-x>戻る</button><button class="kg1-btn is-primary" id="yes">${y}</button></div>`); $("#yes").onclick = () => { closeSheet(); fn(); }; };
+  const choiceSheet = (eb, h, t, cs) => { const b = openSheet(`<p class="eyebrow">${eb}</p><h2>${h}</h2><p class="lead">${t}</p><div class="kg1-choices">${cs.map((c, i) => `<button class="kg1-choice" data-i="${i}" ${c.off ? "disabled" : ""}><b>${c.nm}</b><span>${c.tx}</span></button>`).join("")}</div>`, { required: true }); b.querySelectorAll("[data-i]").forEach(x => x.onclick = () => { KG1.sfx("ok"); closeSheet(); cs[+x.dataset.i].fn(); }); };
+
+  const TOOLS = { season: [["train", "練習"], ["men", "選手"], ["cup", "大会"], ["log", "記録"], ["gear", "設定"]], race: [["rank", "順位"], ["leg", "区間"], ["men", "選手"], ["log", "実況"], ["gear", "設定"]] };
+  const frame = () => {
+    set($("#rail"), TOOLS[mode].map(([k, n]) => `<button data-t="${k}" aria-pressed="${win === k}">${ic(k)}<span>${n}</span>${mode === "season" && k === "train" && S.month <= 12 ? '<i class="dot"></i>' : ""}</button>`).join(""));
+    $$("#rail button").forEach(b => b.onclick = () => { win = win === b.dataset.t ? "" : b.dataset.t; KG1.sfx("tap"); frame(); });
+    $("#rank").hidden = mode !== "race"; $("#ask").hidden = !(mode === "race" && asked); drawBand(); drawDock(); drawWin(); if (mode === "race") drawRank();
+  };
+  const drawBand = () => {
+    const t = me(); let sub, k = [];
+    if (mode === "race" && rc) {
+      const m = rc.T.find(x => x.me), l = LEGS[m.leg], rows = E.standings(rc), i = rows.findIndex(r => r.tm.me), r = rows[i], s = m.run, up = rows[i - 1], dn = rows[i + 1], h = 8 * 3600 + rc.t;
+      sub = `${rc.day === 1 ? "往路 1/2" : "復路 1/3"}・${l.n} 区・${Math.floor(h / 3600)}:${String(Math.floor(h % 3600 / 60)).padStart(2, "0")}`;
+      k = [["総合", `${r.rank}<small>位</small>`, "is-hero"], ["前との差", up ? gapFmt(r.gap - up.gap) : "先頭", "", "opt"], ["後ろとの差", dn ? gapFmt(dn.gap - r.gap) : "—", "", "opt"], ["1 km", m.done ? "—" : fmt(s.pace), ""], ["残り", m.done ? "0.0<small>km</small>" : `${(l.d - m.km).toFixed(1)}<small>km</small>`, "", "opt"]];
+      const e = clamp(s.E, 0, 100); if (S.diff < 2) k.push(["体力", null, e]); else k.push(["表情", e > 60 ? "余裕" : e > 35 ? "集中" : e > 15 ? "苦しい" : "限界", ""]);
+      var warn = [];
+    } else { sub = `${S.year} 年目・${mLabel(S.month)}`; const hv = roster().filter(r => r.inj).length, f = roster().reduce((a, r) => a + r.fat, 0) / roster().length; k = [["10 人平均（10000 m）", fmt(avg10(t)), "is-hero"], ["本大会", S.inRace ? "出場" : S.month > 10 ? "予選落ち" : "予選会へ", "", "opt"], ["疲れ", `${Math.round(f)}`, ""], ["故障", `${hv}<small>人</small>`, "", "opt"], ["評判", `${Math.round(S.rep)}`, "", "opt"]]; }
+    set($("#band"), `${mk(t.c1, t.sash)}<div class="nm"><b>${esc(t.name)}</b><span>${sub}</span></div><div id="kpi">${k.map(([a, v, c, o]) => `<div class="${o || ""}"><div class="k">${a}</div>${v === null ? `<div class="bar" role="img" aria-label="残り体力 ${Math.round(c)}"><i class="${c < 25 ? "b" : c < 50 ? "w" : ""}" style="width:${c}%"></i></div>` : `<div class="v ${c}">${v}</div>`}</div>`).join("")}</div>`);
+  };
+  const drawDock = () => {
+    const d = $("#dock");
+    if (mode === "season") { const m = MENU[S.menu]; d.innerHTML = ""; set(d, S.month <= 12 ? `<div class="plan"><b>${mLabel(S.month)}：${MON[S.month][0]}</b><p>練習は「${m.nm}」・${INT[S.int][0]}。伸ばす選手 ${roster().filter(r => r.foc).length} 人。</p></div><div id="ctl"><button class="kg1-btn is-sig" id="next" style="min-height:48px;padding:0 24px;font-size:15px">${mLabel(S.month)}の練習を始める</button></div>` : `<div class="plan"><b>1 月 2 日・3 日：本大会</b><p>${S.inRace ? "区間を決めて、大手町のスタートに立つ。" : "今年は出られない。沿道から見て、来年に備える。"}</p></div><div id="ctl"><button class="kg1-btn is-sig" id="next" style="min-height:48px;padding:0 24px;font-size:15px">${S.inRace ? "区間を決める" : "本大会を見に行く"}</button></div>`); $("#next").onclick = nextMonth; return; }
+    set(d, `<div id="ctl"><div class="r"><button class="kg1-btn is-primary" id="pp" style="min-width:104px"></button><button class="kg1-btn" id="sk">${ic("skip")}次の地点へ</button></div><div class="r"><div class="kg1-seg" id="sp" aria-label="速さ">${[[40, "×0.5"], [80, "×1"], [160, "×2"], [400, "×5"]].map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === spd}" class="kg1-num">${n}</button>`).join("")}</div><button class="kg1-btn toggle" id="au" aria-pressed="${!!rc.auto}">コーチに任せる</button></div></div><div class="prof"><canvas id="pf" role="img"></canvas></div>`);
+    const pp = $("#pp"); const lab = () => { set(pp, playing ? ic("pause") + "止める" : ic("play") + "走らせる"); }; lab(); pp.onclick = () => { if (asked) return KG1.toast("先に指示を決める"); playing = !playing; lab(); };
+    $("#sk").onclick = skip; KG1.seg($("#sp"), (i, b) => { spd = +b.dataset.v; }); $("#au").onclick = () => { rc.auto = !rc.auto; $("#au").setAttribute("aria-pressed", rc.auto); if (rc.auto && asked) answer("even", true); };
+    drawProf();
+  };
+  const drawWin = () => {
+    const w = $("#win"); w.hidden = !win; if (!win) return; const nm = TOOLS[mode].find(x => x[0] === win); if (!nm) { win = ""; w.hidden = true; return; }
+    set($("#winh"), `${ic(win)}<span>${nm[1]}</span><button aria-label="窓を閉じる" id="wx">${ic("close")}</button>`); $("#wx").onclick = () => { win = ""; frame(); };
+    ({ train: wTrain, men: wMen, cup: wCup, log: wLog, gear: wGear, rank: wRank, leg: wLeg })[win]($("#winb"));
+  };
+
+  /* ================= 育成 ================= */
+  const wTrain = b => {
+    if (S.month > 12) return set(b, `<p class="sec">本大会の月なので、練習は決められない。4 月からまた始まる。</p>`);
+    set(b, `<div class="kg1-h">${mLabel(S.month)}の練習</div><div class="kg1-choices sec" role="radiogroup" aria-label="練習の種類">${Object.entries(MENU).map(([k, m]) => `<button class="kg1-choice kg1-pick" role="radio" aria-checked="${S.menu === k}" data-m="${k}" style="min-height:0"><b>${m.nm}</b><span>${m.tx}。${eff(m)}</span></button>`).join("")}</div>
+      <div class="kg1-h">強さ</div><div class="kg1-seg is-wide sec" id="in">${INT.map((x, i) => `<button aria-pressed="${i === S.int}">${x[0]}</button>`).join("")}</div><p class="hint sec">追い込むと伸びは 1.4 倍、疲れは 1.7 倍。疲れが 60 を超えると伸びが鈍り、${S.diff ? "故障が増える" : "当日の調子が落ちる"}。</p>
+      <div class="kg1-h">疲れの多い選手</div>${roster().slice().sort((x, y) => y.fat - x.fat).slice(0, 4).map(r => stat(r.name.split(" ")[0], r.fat, true)).join("")}${innerWidth < 920 ? `<button class="kg1-btn is-sig is-wide sec" id="next2">${mLabel(S.month)}の練習を始める</button>` : ""}`); if ($("#next2")) $("#next2").onclick = () => { win = ""; frame(); nextMonth(); };
+    b.querySelectorAll("[data-m]").forEach(x => x.onclick = () => { S.menu = x.dataset.m; frame(); }); KG1.seg($("#in"), i => { S.int = i; frame(); });
+  };
+  const eff = m => { const a = []; const g = (v, n) => { if (v >= .8) a.push(n + " ◎"); else if (v >= .35) a.push(n + " ○"); }; g(m.spd, "速さ"); g(m.sta, "持久力"); g(m.up, "上り"); g(m.dn, "下り"); return (a.join("・") || "伸びは少ない") + `。疲れ ${m.fat > 0 ? "＋" : "−"}${Math.abs(m.fat)}`; };
+  const stat = (n, v, bad) => `<div class="st"><span>${esc(n)}</span><div class="m"><i class="${bad ? (v > 60 ? "b" : v > 45 ? "w" : "") : ""}" style="width:${clamp(v, 0, 100)}%"></i></div><span class="n">${Math.round(v)}</span></div>`;
+  const plRow = r => `<button class="pl" data-p="${r.id}"><span class="a">${esc(r.name)}<small>${r.gr} 年</small></span><span class="b">${fmt(r.spd)}</span><span class="c"><span>持久力 ${Math.round(r.sta)}</span><span>上り ${Math.round(r.up)}</span><span>下り ${Math.round(r.dn)}</span><span>疲れ ${Math.round(r.fat)}</span>${r.inj ? `<b class="dn">故障 あと ${r.inj} か月</b>` : ""}${r.foc ? `<b class="up">重点：${FOC[r.foc]}</b>` : ""}</span></button>`;
+  const SORT = { spd: ["10000 m", r => r.spd], sta: ["持久力", r => -r.sta], up: ["上り", r => -r.up], dn: ["下り", r => -r.dn], gr: ["学年", r => -r.gr] }; let sortK = "spd";
+  const wMen = b => {
+    set(b, `<div class="kg1-seg is-wide sec" id="so" aria-label="並べ方">${Object.entries(SORT).map(([k, v]) => `<button aria-pressed="${k === sortK}" data-k="${k}" style="padding:0 6px">${v[0]}</button>`).join("")}</div><p class="hint sec">選手を押すと、くわしい力と重点練習を見られる。</p>${roster().slice().sort((a, c) => SORT[sortK][1](a) - SORT[sortK][1](c)).map(plRow).join("")}`);
+    KG1.seg($("#so"), (i, x) => { sortK = x.dataset.k; drawWin(); }); b.querySelectorAll("[data-p]").forEach(x => x.onclick = () => playerSheet(byId(+x.dataset.p)));
+  };
+  const bestLeg = r => { const a = LEGS.map(l => [l.n, E.estTime(r, l, null) / l.rec]).sort((x, y) => x[1] - y[1]); return a.slice(0, 2).map(x => `${x[0]} 区`).join("・"); };
+  const playerSheet = r => {
+    const n = roster().filter(x => x.foc).length;
+    openSheet(`<p class="eyebrow">${r.gr} 年${r.inj ? `・故障中（あと ${r.inj} か月）` : ""}</p><h2>${esc(r.name)}</h2><dl class="kg1-kv"><div><dt>10000 m の力</dt><dd>${fmt(r.spd)}</dd></div><div><dt>自己記録</dt><dd>${fmt(r.pb)}</dd></div><div><dt>ハーフの目安</dt><dd>${fmt(E.halfTime(r))}</dd></div><div><dt>向いている区間</dt><dd>${bestLeg(r)}</dd></div></dl>
+      <div>${stat("持久力", r.sta)}${stat("上り", r.up)}${stat("下り", r.dn)}${stat("粘り", r.guts)}${stat("疲れ", r.fat, true)}</div><p class="hint">伸びしろ：${r.pot > 1.3 ? "とても大きい" : r.pot > 1.05 ? "大きい" : r.pot > .8 ? "ふつう" : "小さい"}。${r.hist.length ? "本大会：" + r.hist.map(h => `${h.y} 年目 ${h.n} 区 区間 ${h.r} 位`).join("、") : "本大会の出走はまだない。"}</p>
+      ${mode === "season" && S.month <= 12 ? `<div class="kg1-h">重点練習（${n} / 4 人）</div><div class="kg1-seg is-wide" id="fo">${Object.entries(FOC).map(([k, v]) => `<button data-k="${k}" aria-pressed="${(r.foc || "") === k}" style="padding:0 4px" ${!r.foc && k && n >= 4 ? "disabled" : ""}>${v}</button>`).join("")}</div><p class="hint">選んだ力がよく伸びる代わりに、毎月の疲れが 5 増える。同時に 4 人まで。</p>` : ""}<div class="foot"><button class="kg1-btn is-primary" data-x>選手の一覧に戻る</button></div>`, { then: frame });
+    if ($("#fo")) KG1.seg($("#fo"), (i, x) => { r.foc = x.dataset.k; playerSheet(r); save(); });
+  };
+  const wCup = b => {
+    const ts = allTeams().map(t => ({ t, a: avg10(t) })).sort((x, y) => x.a - y.a);
+    set(b, `<div class="kg1-h">コース <span class="aside">往路 107.5 km・復路 109.6 km</span></div>${LEGS.map(l => `<div class="legrow" style="cursor:default"><span class="no ${l.tag === 2 ? "c2" : ""}">${l.n}</span><span class="l1">${l.from} → ${l.to}・${l.d} km</span><span class="tm">${fmt(l.rec)}</span><span class="l1" style="color:var(--ink);font-size:14px">${l.note}</span><span class="fm">区間記録</span></div>`).join("")}
+      <div class="kg1-h">各校の力 <span class="aside">10000 m の 10 人平均</span></div><table class="kg1-ledger"><tbody>${ts.map((x, i) => `<tr class="${x.t.id === 99 ? "me" : ""}"><td>${i + 1}　<i class="sash" style="background:${x.t.sash === "#ffffff" ? x.t.c1 : x.t.sash}"></i>${esc(x.t.name)}${S.seeds.includes(x.t.id) ? "（シード）" : ""}</td><td>${fmt(x.a)}</td></tr>`).join("")}</tbody></table>`);
+  };
+  const wLog = b => {
+    if (mode === "race") { set(b, `<ul class="kg1-log">${rc.log.map(l => `<li class="${l.c || ""}"><span class="dd">${l.h}</span><span class="t">${l.t}</span></li>`).join("") || "<li><span></span><span>まだ何も起きていない。</span></li>"}</ul>`); return; }
+    set(b, `${S.hist.length ? `<div class="kg1-h">本大会の成績</div><table class="kg1-ledger"><thead><tr><th>年</th><th>往路</th><th>復路</th><th>総合</th><th>タイム</th></tr></thead><tbody>${S.hist.map(h => `<tr><td>${h.y} 年目</td><td>${h.a || "—"}</td><td>${h.b || "—"}</td><td>${h.r ? h.r + " 位" : "不出場"}</td><td>${h.t ? fmt(h.t) : "—"}</td></tr>`).join("")}</tbody></table>` : ""}<div class="kg1-h">日誌</div><ul class="kg1-log">${S.log.map(l => `<li class="${l.c || ""}"><span class="dd">${l.y} 年目<br>${mLabel(l.m)}</span><span class="t">${l.t}</span></li>`).join("")}</ul>`);
+  };
+  const wGear = b => {
+    set(b, `<div class="kg1-h">画面</div><div class="kg1-seg is-wide sec" id="gm" aria-label="明るさ">${[["auto", "自動"], ["light", "明るい"], ["dark", "暗い"]].map(([k, n]) => `<button data-k="${k}" aria-pressed="${opt.mode === k}">${n}</button>`).join("")}</div>
+      <div class="sec" style="display:flex;gap:8px;flex-wrap:wrap"><button class="kg1-btn toggle" id="gs" aria-pressed="${opt.sfx}">効果音を鳴らす</button><button class="kg1-btn toggle" id="gr" aria-pressed="${opt.reduce}">動きを減らす</button></div>
+      <div class="kg1-h">出典・前提</div><p class="sec">区間の距離・区間記録（2026 年 9 月時点）・繰り上げスタートの時間・当日変更の人数は、実際の東京〜箱根の往復駅伝の公表値や報道に合わせた。声をかけられる地点は、報道にある 5・10・15 km、残り 3 km・残り 1 km を使っている。</p><p class="sec">標高は地形のおおよその形。選手のタイムは 10000 m の力を距離に応じて延ばし、坂・風・気温・疲れで変わる簡単な式で計算し、優勝 10 時間 38 分前後・10 位 10 時間 54 分前後になるように合わせた。大学・選手・大会はすべて架空で、実在の団体や人物とは関係ない。</p>
+      <div class="kg1-h">保存</div><p class="sec">月が進むときと襷を渡すときに、このブラウザへ自動で保存する。</p><div class="sec"><button class="kg1-btn" id="gt">題名の画面に戻る</button></div><p class="hint sec">駅伝監督 v1.0</p>`);
+    KG1.seg($("#gm"), (i, x) => { opt.mode = x.dataset.k; KG1.setMode(opt.mode, KEY + "-mode"); saveOpt(); drawProf(); }); $("#gs").onclick = () => { opt.sfx = !opt.sfx; KG1.sfx(opt.sfx); KG1.sfx("ok"); saveOpt(); drawWin(); }; $("#gr").onclick = () => { opt.reduce = !opt.reduce; saveOpt(); drawWin(); };
+    $("#gt").onclick = () => { playing = false; const back = () => { if (mode === "season") save(); asked = null; rc = null; S = null; startScreen(); }; mode === "race" ? confirmSheet("題名の画面に戻るか", "この区間の走りは、襷を受けた時点からやり直しになる。", "題名の画面に戻る", back) : back(); };
+  };
+
+  /* ---- 1 か月 ---- */
+  const trainOne = (r, m, k, boost) => {
+    if (r.inj) { r.inj--; r.fat = Math.max(8, r.fat - 22); if (!r.inj) log(`${r.name}が故障から練習に戻った。`, "is-good"); return; }
+    const [, g, fx] = INT[S.menu === "rest" ? 0 : S.int], eff = (r.fat > 60 ? .55 : r.fat > 48 ? .82 : 1) * r.pot * g * (boost || 1) * [0, 1.15, 1.05, .95, .85][r.gr], f = r.foc;
+    const add = a => (m[a] || 0) + (f === a ? .95 : 0);
+    r.spd -= add("spd") * 2.2 * eff * clamp((r.spd - 1605) / 105, .12, 1.35); r.sta = clamp(r.sta + add("sta") * 2 * eff * (1 - r.sta / 125), 0, 97); r.up = clamp(r.up + add("up") * 3.1 * eff * (1 - r.up / 125), 0, 98); r.dn = clamp(r.dn + add("dn") * 3.1 * eff * (1 - r.dn / 125), 0, 98); r.guts = clamp(r.guts + (m.guts || 0) * 1.4 * eff, 0, 97);
+    r.fat = clamp(r.fat - 8 + (m.fat > 0 ? m.fat * fx * (1.18 - r.sta / 280) : m.fat) + (f ? 5 : 0) + gauss() * 2.5, 5, 98);
+    if (S.diff && m.fat > 0 && rnd() < Math.pow(Math.max(0, r.fat - 18) / 100, 2.1) * .36 * fx) { r.inj = 1 + (rnd() < .35 ? 1 : 0) + (r.fat > 70 ? 1 : 0); r.foc = ""; log(`${r.name}が${pick(["すね", "足底", "膝", "アキレス腱", "腰"])}を痛めた。復帰まで ${r.inj} か月。`, "is-bad"); S.newInj.push(r); }
+  };
+  const nextMonth = () => {
+    if (anim) return; if (S.month === 13) return S.inRace ? (S.order = S.order || E.autoOrder(roster()), S.phase = "", orderScreen(0)) : watchRace();
+    KG1.sfx("ok"); $("#next").disabled = true; win = innerWidth >= 920 ? win : ""; $("#win").hidden = !win; anim = { t: 0 };
+    const go = () => { anim = null; doMonth(); }; reduced() ? go() : setTimeout(go, 1500);
+  };
+  const doMonth = () => {
+    const before = roster().map(r => [r.id, r.spd]), a0 = avg10(me()); S.newInj = []; const m = MENU[S.menu]; roster().forEach(r => trainOne(r, m, 0, S.boost)); S.boost = 1; S.teams.forEach(t => t.roster.forEach(r => { r.spd -= rnd() * 1.1; r.sta = clamp(r.sta + rnd() * 1.3, 0, 92); r.guts = clamp(r.guts + rnd() * .5, 0, 90); r.up = clamp(r.up + rnd() * .9, 0, 96); r.dn = clamp(r.dn + rnd() * .8, 0, 96); }));
+    const up = roster().map(r => ({ r, d: before.find(x => x[0] === r.id)[1] - r.spd })).sort((a, b) => b.d - a.d).slice(0, 3), mm = S.month, inj = S.newInj.slice(), a1 = avg10(me());
+    log(`${m.nm}（${INT[S.int][0]}）を続けた。`); const cont = () => { S.month++; if (S.month === 13) win = ""; roster().forEach(r => { r.spd = Math.round(r.spd * 100) / 100; }); save(); frame(); };
+    openSheet(`<p class="eyebrow">${mLabel(mm)}の終わり</p><h2>10 人平均 ${fmt(a0)} → ${fmt(a1)}</h2><div>${up.map(u => `<div class="kg1-row" style="display:flex;justify-content:space-between"><span><b>${esc(u.r.name)}</b>（${u.r.gr} 年）</span><span class="kg1-num up">▲ ${u.d.toFixed(1)} 秒速く</span></div>`).join("")}${inj.map(r => `<div class="kg1-row" style="display:flex;justify-content:space-between"><span><b>${esc(r.name)}</b>（${r.gr} 年）</span><span class="dn">▼ 故障 ${r.inj} か月</span></div>`).join("")}</div>${(f => f > 42 && mm < 12 ? `<p class="lead"><b class="dn">▼ 全体の疲れが ${Math.round(f)} まで来た。</b>このまま続けると伸びが鈍り、本番の調子も落ちる。「休養」か「ジョグ中心」を挟む頃合い。</p>` : mm === 11 && f > 25 ? `<p class="lead">12 月は「休養」か「ジョグ中心」で疲れを抜くと、本番の調子が上がる。</p>` : "")(roster().reduce((q, r) => q + r.fat, 0) / roster().length)}<div class="foot"><button class="kg1-btn is-primary" data-x>${mm === 12 ? "本大会へ進む" : "次へ進む"}</button></div>`, { required: true, then: () => monthEvent(mm, cont) });
+  };
+  const topN = n => roster().filter(r => !r.inj).sort((a, b) => a.spd - b.spd).slice(0, n);
+  const monthEvent = (m, cont) => {
+    if (m === 6 || m === 11) return choiceSheet(`${mLabel(m)}`, "10000 m の記録会に出るか", "主力 8 人の招待が届いた。力を測れて評判も上がるが、疲れが残る。", [
+      { nm: "主力 8 人で出る", tx: "自己記録をねらう。8 人の疲れ ＋7、好記録なら評判が上がる", fn: () => { const rs = topN(8).map(r => { const t = Math.round(r.spd * (1 + (r.fat - 30) * .00035) + gauss() * 7 + 3), pb = t < r.pb; r.fat = clamp(r.fat + 7, 0, 98); const old = r.pb; if (pb) { r.pb = t; r.spd -= 1; } r.guts = clamp(r.guts + 1, 0, 97); return { r, t, pb, old }; }).sort((a, b) => a.t - b.t); const n = rs.filter(x => x.pb).length; S.rep = clamp(S.rep + n * .5 + (rs[0].t < 1690 ? 2 : 0), 0, 100); log(`記録会で ${n} 人が自己記録を更新した。最速は${rs[0].r.name}の ${fmt(rs[0].t)}。`, n ? "is-good" : ""); openSheet(`<p class="eyebrow">記録会</p><h2>${n} 人が自己記録を更新した</h2><table class="kg1-ledger"><thead><tr><th>選手</th><th>記録</th><th>これまで</th></tr></thead><tbody>${rs.map(x => `<tr><td>${esc(x.r.name)}</td><td class="${x.pb ? "is-pos" : ""}">${x.pb ? "▲ " : ""}${fmt(x.t)}</td><td>${fmt(x.old)}</td></tr>`).join("")}</tbody></table><div class="foot"><button class="kg1-btn is-primary" data-x>練習に戻る</button></div>`, { required: true, then: cont }); } },
+      { nm: "見送って練習を続ける", tx: "疲れは増えない", fn: cont }]);
+    if (m === 7) return choiceSheet("夏合宿の準備", "8 月の合宿をどこで行うか", "合宿の月は、いつもの 1.6 倍伸びる。場所によって伸び方が変わる。", [
+      { nm: "高地で走り込む", tx: "全員の持久力 ＋3、疲れ ＋6", fn: () => { roster().forEach(r => { r.sta = clamp(r.sta + 3, 0, 97); r.fat = clamp(r.fat + 6, 0, 98); }); S.boost = 1.6; log("夏合宿は高地で行うことにした。"); cont(); } },
+      { nm: "峠の多い温泉地で坂を走る", tx: "全員の上り・下り ＋4、疲れ ＋5", fn: () => { roster().forEach(r => { r.up = clamp(r.up + 4, 0, 98); r.dn = clamp(r.dn + 4, 0, 98); r.fat = clamp(r.fat + 5, 0, 98); }); S.boost = 1.6; log("夏合宿は峠の多い温泉地で行うことにした。"); cont(); } },
+      { nm: "涼しい湖畔で疲れをためずに走る", tx: "疲れ −8", fn: () => { roster().forEach(r => { r.fat = clamp(r.fat - 8, 5, 98); }); S.boost = 1.6; log("夏合宿は涼しい湖畔で行うことにした。"); cont(); } }]);
+    if (m === 10 && !S.seeds.includes(99)) return qualify(cont);
+    if (m === 12) return cont();
+    const pool = EV.filter(e => e.k !== S.lastEv && (!e.if || e.if())); const e = pick(pool); S.lastEv = e.k; e.run(cont, m);
+  };
+  const EV = [
+    { k: "slump", run: (c) => { const r = pick(topN(10)); choiceSheet("寮の夜", `${r.name}が伸び悩んでいる`, `${esc(r.name)}：「練習はできているのに、レースになると足が動きません」`, [{ nm: "フォームを見直す", tx: "持久力 ＋5、疲れ −4", fn: () => { r.sta = clamp(r.sta + 5, 0, 97); r.fat = Math.max(5, r.fat - 4); log(`${r.name}とフォームを見直した。`); c(); } }, { nm: "上りの練習に誘う", tx: "上り ＋8、疲れ ＋3", fn: () => { r.up = clamp(r.up + 8, 0, 98); r.fat += 3; log(`${r.name}が上りの練習を始めた。`); c(); } }, { nm: "思い切って休ませる", tx: "疲れ −20、粘り ＋2", fn: () => { r.fat = Math.max(5, r.fat - 20); r.guts = clamp(r.guts + 2, 0, 97); log(`${r.name}を休ませた。`); c(); } }]); } },
+    { k: "food", run: c => choiceSheet("寮の食堂", "食事の献立を見直すか", "管理栄養士から、鉄分と補食を増やす案が出た。", [{ nm: "案のとおりに見直す", tx: "全員の疲れ −7", fn: () => { roster().forEach(r => r.fat = Math.max(5, r.fat - 7)); log("寮の献立を見直した。", "is-good"); c(); } }, { nm: "予算を遠征に回す", tx: "全員の粘り ＋2", fn: () => { roster().forEach(r => r.guts = clamp(r.guts + 2, 0, 97)); log("遠征の回数を増やした。"); c(); } }]) },
+    { k: "press", run: c => choiceSheet("取材", "密着取材の申し込みが来た", "放送されれば高校生の目にも留まる。選手は落ち着かないかもしれない。", [{ nm: "受ける", tx: "評判 ＋3、主力 5 人の疲れ ＋5", fn: () => { S.rep = clamp(S.rep + 3, 0, 100); topN(5).forEach(r => r.fat += 5); log("密着取材を受けた。"); c(); } }, { nm: "断って練習に集中する", tx: "主力 5 人の粘り ＋2", fn: () => { topN(5).forEach(r => r.guts = clamp(r.guts + 2, 0, 97)); log("取材を断り、練習に集中した。"); c(); } }]) },
+    { k: "cap", run: c => { const r = pick(roster().filter(x => x.gr >= 3)); choiceSheet("選手の集まり", "4 年生から相談があった", `「下級生がポイント練習についてこられません。組を分けますか」`, [{ nm: "力の近い者で組を分ける", tx: "下級生の疲れ −8", fn: () => { roster().filter(x => x.gr <= 2).forEach(x => x.fat = Math.max(5, x.fat - 8)); log("練習の組を力ごとに分けた。"); c(); } }, { nm: "全員で同じ練習を続ける", tx: "下級生の 10000 m が 2 秒速く、疲れ ＋5", fn: () => { roster().filter(x => x.gr <= 2).forEach(x => { x.spd -= 2; x.fat = clamp(x.fat + 5, 0, 98); }); log("全員で同じ練習を続けた。"); c(); } }]); } },
+    { k: "shoe", run: c => choiceSheet("用具", "新しい厚底の靴を試すか", "反発が強く速く走れるが、足への負担も変わる。", [{ nm: "主力から順に慣らす", tx: "主力 8 人が 1.5 秒速く、疲れ ＋3", fn: () => { topN(8).forEach(r => { r.spd -= 1.5; r.fat += 3; }); log("新しい靴を主力から試した。", "is-good"); c(); } }, { nm: "いまの靴で続ける", tx: "変化なし", fn: () => { log("靴は変えないことにした。"); c(); } }]) },
+    { k: "cold", if: () => S.month >= 9, run: c => choiceSheet("寮", "せきをする部員が出た", "広がる前に手を打つか。", [{ nm: "3 日間、全体練習を止める", tx: "全員の疲れ −6、10000 m が 1 秒遅く", fn: () => { roster().forEach(r => { r.fat = Math.max(5, r.fat - 6); r.spd += 1; }); log("練習を 3 日止め、広がりを防いだ。"); c(); } }, { nm: "手洗いと換気で乗り切る", tx: "4 割の見込みで主力 3 人が 1 か月休む", fn: () => { if (rnd() < .4) { const a = topN(10); [a[1], a[4], a[7]].filter(Boolean).forEach(r => { r.inj = 1; r.foc = ""; }); log("風邪が広がり、主力 3 人が 1 か月休むことになった。", "is-bad"); KG1.toast("主力 3 人が 1 か月休む"); } else log("風邪は広がらなかった。", "is-good"); c(); } }]) },
+    { k: "hill", run: c => { const r = roster().filter(x => !x.inj).sort((a, b) => b.up - a.up)[0]; choiceSheet("山の候補", `${r.name}を 5 区に向けて育てるか`, `坂の練習で、${esc(r.name)}だけが最後まで足取りを崩さなかった。`, [{ nm: "5 区の候補として鍛える", tx: "上り ＋7、粘り ＋3、疲れ ＋6", fn: () => { r.up = clamp(r.up + 7, 0, 98); r.guts = clamp(r.guts + 3, 0, 97); r.fat = clamp(r.fat + 6, 0, 98); log(`${r.name}を 5 区の候補として鍛え始めた。`, "is-good"); c(); } }, { nm: "平地の力を優先する", tx: "10000 m が 3 秒速く", fn: () => { r.spd -= 3; log(`${r.name}は平地の練習を優先した。`); c(); } }]); } },
+  ];
+  /* ---- 予選会 ---- */
+  const qualify = cont => {
+    const run = sty => {
+      const rows = allTeams().filter(t => !S.seeds.includes(t.id)).map(t => { const a = t.roster.filter(r => !r.inj).sort((x, y) => x.spd - y.spd).slice(0, 12).map(r => { const mine = t.id === 99; const sd = mine ? (sty === "pack" ? 28 : 60) : 42; return { r, t: E.halfTime(r) * (1 + Math.max(0, r.fat - 35) * .0006) + gauss() * sd + (mine ? (sty === "pack" ? 6 : -6) : 0) }; }).sort((x, y) => x.t - y.t).slice(0, 10); while (a.length < 10) a.push({ r: null, t: 4300 }); return { t, a, s: a.reduce((p, q) => p + q.t, 0) }; }).sort((x, y) => x.s - y.s);
+      const i = rows.findIndex(x => x.t.id === 99), ok = i < 10; S.qual = rows.slice(0, 10).map(x => x.t.id); S.inRace = ok; const line = rows[9].s; roster().forEach(r => r.fat = clamp(r.fat + 6, 0, 98)); S.rep = clamp(S.rep + (ok ? 2 : -7), 0, 100);
+      log(ok ? `予選会を ${i + 1} 位で通過した。` : `予選会 ${i + 1} 位。本大会に届かなかった。`, ok ? "is-good" : "is-bad"); KG1.sfx(ok ? "good" : "bad");
+      openSheet(`<p class="eyebrow">予選会・ハーフマラソン 10 人の合計</p><div class="big">${i + 1}<small> 位 ${ok ? "通過" : "落選"}</small></div><p class="lead">${ok ? `10 位と 11 位の境まで ${gapFmt((rows[10] ? rows[10].s : line) - rows[i].s)}の余裕があった。` : `10 位まで ${gapFmt(rows[i].s - line)}足りなかった。`}</p><table class="kg1-ledger"><tbody>${rows.map((x, k) => `<tr class="${x.t.id === 99 ? "me" : ""} ${k === 9 ? "seed" : ""}"><td>${k + 1}　${esc(x.t.name)}</td><td>${fmt(x.s)}</td></tr>`).join("")}</tbody></table><div class="foot"><button class="kg1-btn is-primary" data-x>11 月へ進む</button></div>`, { required: true, then: cont });
+    };
+    choiceSheet("10 月・予選会", "どう走らせるか", "12 人が走り、上位 10 人の合計タイムで争う。10 位以内なら本大会に出られる。", [{ nm: "集団で走る", tx: "ばらつきが小さい。1 人あたり 6 秒ほど遅くなる見込み", fn: () => run("pack") }, { nm: "それぞれの力で走る", tx: "1 人あたり 6 秒ほど速くなる見込み。ばらつきが大きい", fn: () => run("free") }]);
+  };
+
+  /* ================= 区間の配置 ================= */
+  const entry = () => { const ids = S.order.filter(Boolean); return ids.concat(roster().filter(r => !r.inj && !ids.includes(r.id)).sort((a, b) => a.spd - b.spd).slice(0, 6).map(r => r.id)); };
+  /* day 0：区間を決める / 1・2：当日変更 */
+  const orderScreen = day => {
+    const o = S.order, from = day === 2 ? 5 : 0, to = day === 1 ? 5 : 10, wx = day ? rcWx(day) : null, used = S.swaps[0] + S.swaps[1], leftDay = 4 - (day ? S.swaps[day - 1] : 0), left = Math.min(leftDay, 6 - used);
+    const f = r => day ? `<span class="${r.form > 0 ? "up" : r.form < 0 ? "dn" : ""}">${r.form > 0 ? "▲ " : r.form < 0 ? "▼ " : ""}${E.FORM[r.form]}</span>` : `疲れ ${Math.round(r.fat)}`;
+    let sum = 0; const row = i => { const l = LEGS[i], r = byId(o[i]); const t = r ? E.estTime(r, l, wx, !!day) : 0; sum += t; return `<button class="legrow ${r ? "" : "empty"}" data-l="${i}" ${day && left <= 0 ? "disabled" : ""}><span class="no ${l.tag === 2 ? "c2" : ""}">${l.n}</span><span class="l1">${l.from} → ${l.to}・${l.d} km・${l.kind}</span><span class="tm">${r ? fmt(t) : "—"}</span><span class="l2">${r ? esc(r.name) + `<small>${r.gr} 年・${fmt(r.spd)}</small>` : "選手を選ぶ"}</span><span class="fm">${r ? f(r) : ""}</span></button>`; };
+    const A = [], B = []; for (let i = from; i < to; i++) (i < 5 || day === 2 && i < 8 ? A : B).push(row(i)); const ok = o.every(Boolean);
+    openSheet(`<p class="eyebrow">${day ? (day === 1 ? "1 月 2 日 朝・往路" : "1 月 3 日 朝・復路") : "12 月 29 日・区間エントリー"}</p><h2>${day ? "当日の変更を決める" : "10 人を区間に並べる"}</h2><p class="lead">${day ? `天気は${wx.kind}、${wx.temp} ℃、${windTx(wx, day)}。控えの選手と入れ替えられるのは、あと ${Math.max(0, left)} 人（1 日 4 人・合計 6 人まで）。区間どうしの入れ替えはできない。` : "区間を押すと、走る選手を選べる。残りの 6 人は控えに入り、当日の朝に入れ替えられる。"}</p><div class="${B.length ? "cols" : ""}"><div>${A.join("")}</div>${B.length ? `<div>${B.join("")}</div>` : ""}</div><p class="kg1-num" style="text-align:right;font-size:16px;font-weight:600">見込み合計 ${fmt(sum)}</p><div class="foot">${day ? "" : `<button class="kg1-btn" data-x>あとで決める</button><button class="kg1-btn" id="aut">コーチの案に戻す</button>`}<button class="kg1-btn is-sig" id="okk" ${ok ? "" : "disabled"}>${day === 0 ? "この並びで本大会へ向かう" : day === 1 ? "往路をスタートする（8:00）" : "復路をスタートする（8:00）"}</button></div>`, { required: !!day, wide: true });
+    $$("[data-l]").forEach(b => b.onclick = () => pickRunner(day, +b.dataset.l)); if ($("#aut")) $("#aut").onclick = () => { S.order = E.autoOrder(roster()); orderScreen(0); };
+    $("#okk").onclick = () => { KG1.sfx("ok"); closeSheet(); if (day === 0) { S.swaps = [0, 0]; S.entry = entry(); S.wx = [E.mkWeather(), E.mkWeather()]; const all = [...roster(), ...S.teams.flatMap(t => t.roster)]; all.forEach(r => { if (!roster().includes(r)) r.fat = clamp(16 + gauss() * 6, 8, 50); E.rollForm(r); if (S.diff === 0) r.form = Math.max(-1, r.form); }); S.phase = "am1"; save(); orderScreen(1); } else if (day === 1) startRace(); else startDay2(); };
+  };
+  const rcWx = d => S.wx[d - 1];
+  const windTx = (wx, d) => { const w = wx.wind * (d === 1 ? 1 : -1); return Math.abs(w) < 1 ? "風はほとんどない" : `海沿いは${w > 0 ? "向かい風" : "追い風"} ${Math.abs(w)} m/s`; };
+  const pickRunner = (day, i) => {
+    const l = LEGS[i], cur = S.order[i], wx = day ? rcWx(day) : null; let pool = day ? S.entry.map(byId).filter(r => r && !S.order.includes(r.id)) : roster().filter(r => !r.inj);
+    const list = pool.map(r => ({ r, t: E.estTime(r, l, wx, !!day), at: S.order.indexOf(r.id) })).sort((a, b) => a.t - b.t);
+    const b = openSheet(`<p class="eyebrow">${l.n} 区・${l.from} → ${l.to}・${l.d} km</p><h2>${l.n} 区を走る選手</h2><p class="lead">${l.note}${cur ? `いまは${esc(byId(cur).name)}（${day ? E.FORM[byId(cur).form] + "・" : ""}${fmt(E.estTime(byId(cur), l, wx, !!day))}）。` : ""}</p><div>${list.map(x => `<button class="pl" data-r="${x.r.id}" ${x.r.id === cur ? "disabled" : ""}><span class="a">${esc(x.r.name)}<small>${x.r.gr} 年${x.at >= 0 ? `・いま ${x.at + 1} 区` : ""}</small></span><span class="b">${fmt(x.t)}</span><span class="c"><span>10000 m ${fmt(x.r.spd)}</span><span>持久力 ${Math.round(x.r.sta)}</span><span>上り ${Math.round(x.r.up)}</span><span>下り ${Math.round(x.r.dn)}</span><span>${day ? E.FORM[x.r.form] : "疲れ " + Math.round(x.r.fat)}</span></span></button>`).join("") || "<p>入れ替えられる控えがいない。</p>"}</div><div class="foot"><button class="kg1-btn" id="bk">並びに戻る</button></div>`, { required: true });
+    $("#bk").onclick = () => orderScreen(day);
+    b.querySelectorAll("[data-r]").forEach(x => x.onclick = () => { const id = +x.dataset.r, at = S.order.indexOf(id); if (at >= 0) S.order[at] = cur; S.order[i] = id; if (day) { S.swaps[day - 1]++; log(`${l.n} 区を${byId(id).name}に変えた。`); } save(); orderScreen(day); });
+  };
+
+  /* ================= 本大会 ================= */
+  const field = withMe => { const q = S.qual || autoQual(); const ids = [...new Set([...S.seeds, ...q])]; let ts = allTeams().filter(t => ids.includes(t.id) && (t.id !== 99 || withMe)); if (ts.length < 20) for (const t of S.teams) { if (ts.length >= 20) break; if (!ts.includes(t)) ts.push(t); } return ts.slice(0, 20); };
+  const autoQual = () => allTeams().filter(t => !S.seeds.includes(t.id) && t.id !== 99).map(t => ({ id: t.id, s: avg10(t) + gauss() * 3 })).sort((a, b) => a.s - b.s).slice(0, 10).map(x => x.id);
+  const newRace = withMe => { const ts = field(withMe); ts.forEach(t => { t.order = t.id === 99 ? S.order : E.autoOrder(t.roster, true); }); const r = E.mkRace(ts, 99, S.wx[0], S.wx[1], S.diff); r.log = []; r.auto = false; return r; };
+  const startRace = () => { rc = newRace(true); E.startDay(rc, 1); S.phase = "run"; mode = "race"; win = ""; playing = false; prevRank = 0; rlog("20 校の 1 区走者が大手町をスタートした。", "is-event"); save(); frame(); relaySheet(); };
+  const startDay2 = () => { const m = mine(); m.order = S.order.slice(); E.startDay(rc, 2); S.phase = "run"; mode = "race"; win = ""; prevRank = 0; rlog("芦ノ湖を往路の順にスタートした。10 分以上離れた大学は 8:10 に一斉に出た。", "is-event"); save(); frame(); relaySheet(); };
+  const mine = () => rc.T.find(t => t.me);
+  const clock = () => { const h = 8 * 3600 + rc.t; return `${Math.floor(h / 3600)}:${String(Math.floor(h % 3600 / 60)).padStart(2, "0")}`; };
+  const rlog = (t, c, quiet) => { rc.log.unshift({ h: `${rc.day === 1 ? "2 日" : "3 日"} ${clock()}`, t, c }); rc.log.length = Math.min(80, rc.log.length); if (!quiet) { tickT.push({ t, c, e: performance.now() + 4200 }); if (tickT.length > 3) tickT.shift(); drawTick(); } };
+  const drawTick = () => { set($("#tick"), tickT.map(x => `<div class="${x.c === "is-event" ? "is-sig" : ""}">${x.t}</div>`).join("")); };
+
+  /* 見込み：いまの指示を区間の終わりまで続けた場合 */
+  const forecast = (plan, shout) => {
+    const m = mine(), l = LEGS[m.leg], s = m.run, r = m.rs[s.id], wx = rc.wx[rc.day - 1]; let k = m.km, e = s.E, t = rc.t - m.startT, dry = null, sh = shout ? 3 : s.shout; if (rc.t < m.startT) t = 0;
+    const dm = { ease: .8, even: 1, push: 1.23, all: 1.62 }[plan], tp = E.tempNow(wx, l), heat = Math.max(0, tp - 9) * .022, cold = Math.max(0, 3 - tp) * .012;
+    while (k < l.d) { const w = Math.min(.1, l.d - k), g = E.grade(l, k); let p = s.fp * (g >= 0 ? 1 + Math.min(g, .09) * (5 - 3 * r.up / 100) : 1 + Math.max(g, -.075) * (.6 + 1.5 * r.dn / 100)) * E.PACE[plan].mul * (sh > 0 ? .988 - .006 * r.guts / 100 : 1); e -= 95 / l.d * dm * (sh > 0 ? 1.12 : 1) * (1.13 - .26 * r.sta / 100) * (1 + heat + cold + (g > .02 ? (60 - r.up) * .0022 : 0) + (g < -.02 ? (55 - r.dn) * .0022 : 0)) * w; if (e < 25) { if (dry == null) dry = k; p *= 1 + (.145 - .045 * r.guts / 100) * Math.pow(1 - Math.max(0, e) / 25, 1.3); } t += p * w; k += w; sh -= w; }
+    return { t, e, dry, left: l.d - (dry == null ? l.d : dry) };
+  };
+  const fTx = f => S.diff === 2 ? `区間 ${fmt(f.t)} 前後<br>${f.e > 14 ? "余裕がありそうだ" : f.e > 2 ? "最後は苦しくなりそうだ" : "最後まで持たないかもしれない"}` : `区間 ${fmt(f.t)} 前後<br>${f.e > 25 ? `体力が ${Math.round(f.e)} 余る` : f.e > 2 ? `残り ${Math.max(.1, f.left).toFixed(1)} km から苦しくなる` : `残り ${f.left.toFixed(1)} km から失速する`}`;
+  const PTX = { ease: "「落ち着いて、力を残そう」", even: "「いいリズムだ、そのまま」", push: "「行けるぞ、前を追え」", all: "「ここで全部出し切れ」" };
+  const planBtns = sh => ["ease", "even", "push", "all"].map(p => { const f = forecast(p, sh); return `<button class="kg1-choice" data-pl="${p}"><b>${E.PACE[p].name}</b><span>${PTX[p]}</span><span>${fTx(f)}</span></button>`; }).join("");
+  const ask = km => {
+    if (asked === null) return; const m = mine(), l = LEGS[m.leg], r = m.rs[m.run.id], rows = E.standings(rc), i = rows.findIndex(x => x.tm.me), rest = l.d - km; const nm = rest <= 3.05 ? `残り ${rest.toFixed(0)} km` : `${km} km 地点`;
+    const near = rows[i - 1] ? `前の${esc(rows[i - 1].tm.name)}と ${gapFmt(rows[i].gap - rows[i - 1].gap)}` : "先頭を走っている"; const lg = S.diff < 2 ? `残り体力 ${Math.round(m.run.E)}` : "";
+    set($("#ask"), `<div class="q"><b>${l.n} 区 ${nm}：${esc(r.name)}に声をかける</b><span>${rows[i].rank} 位・${near}${lg ? "・" + lg : ""}</span></div><div class="cs">${planBtns(shoutOn)}</div><div class="f"><button class="kg1-btn toggle" id="sh1" aria-pressed="${shoutOn}" ${m.run.used ? "disabled" : ""}>${m.run.used ? "この区間の檄は使った" : "檄を飛ばす：3 km 速く、体力も減る（1 回だけ）"}</button></div>`);
+    $("#ask").hidden = false; $("#tick").hidden = true; $$("#ask [data-pl]").forEach(b => b.onclick = () => answer(b.dataset.pl)); if (!m.run.used) $("#sh1").onclick = () => { shoutOn = !shoutOn; ask(km); };
+  };
+  const answer = (p, silent) => { const s = mine().run; s.plan = p; if (shoutOn && !s.used) { s.used = true; s.shout = 3; rlog(`${mine().rs[s.id].name}に檄を飛ばした。`, "", true); } shoutOn = false; asked = null; $("#ask").hidden = true; $("#tick").hidden = false; KG1.sfx("ok"); if (!silent) playing = true; drawDock(); };
+
+  /* 襷を受けたときのシート（出だしの指示） */
+  const relaySheet = resumed => {
+    const m = mine(), l = LEGS[m.leg], r = m.rs[m.run.id], i = m.leg, prev = i > 0 && i !== 5 ? i - 1 : -1; playing = false; drawBand(); drawDock();
+    let head = ""; const rows = E.standings(rc), me1 = rows.find(x => x.tm.me); if (prev >= 0 && m.legT[prev]) { const pr = m.rs[m.order[prev]], done = rc.T.filter(t => t.legT[prev] != null).sort((a, b) => a.legT[prev] - b.legT[prev]), k = done.findIndex(t => t.me) + 1; head = `<p class="lead">${m.dnfSash.includes(prev + 1) ? `<b class="dn">${LEGS[prev].to}中継所で繰り上げスタートになった。襷はつながらなかった。</b><br>` : ""}${prev + 1} 区の${esc(pr.name)}は ${fmt(m.legT[prev])}（ここまで着いた中で区間 ${k} 位）。総合 ${me1.rank} 位で${LEGS[prev].to}中継所を出る。</p>`; }
+    const wx = rc.wx[rc.day - 1];
+    const b = openSheet(`<p class="eyebrow">${rc.day === 1 ? "往路" : "復路"}・${l.n} 区 ${l.from} → ${l.to}・${l.d} km</p><h2>${esc(r.name)}（${r.gr} 年）${prev >= 0 ? "が襷を受けた" : "がスタートに立つ"}</h2>${head}<p class="lead">${l.note}</p><div class="kg1-chips"><span class="kg1-chip">体調 <b>${E.FORM[r.form]}</b></span><span class="kg1-chip">${wx.kind} <b>${Math.round(E.tempNow(wx, l))} ℃</b></span><span class="kg1-chip">${windTx(wx, rc.day)}</span><span class="kg1-chip">区間記録 <b>${fmt(l.rec)}</b></span></div><div class="kg1-h">出だしの走り方</div><div class="kg1-choices">${planBtns(false)}</div><p class="hint">次に声をかけられるのは 5 km 地点。${resumed === true ? "保存したところから再開した。" : ""}</p>`, { required: true });
+    b.querySelectorAll("[data-pl]").forEach(x => x.onclick = () => { closeSheet(); mine().run.plan = x.dataset.pl; KG1.sfx("ok"); hand = null; still.jump = true; playing = true; drawDock(); });
+  };
+
+  let hand = null;
+  const nextCall = (m, k0, k1) => { if (S.diff === 0) return null; for (const c of E.callPoints(LEGS[m.leg])) if (k0 < c && k1 >= c) return c; return null; };
+  const calls0 = (m, k0, k1) => { for (const c of E.callPoints(LEGS[m.leg])) if (k0 < c && k1 >= c) return c; return null; };
+  const advance = n => {
+    for (let i = 0; i < n; i++) {
+      const m = mine(), leg = m.leg, k0 = m.km, E0 = m.run.E, ev = E.step(rc); if (S.diff === 2) brake(m);
+      if (ev === "me" || ev === "kuri") { legEnd(leg, ev); return "end"; }
+      if (m.done) return "end";
+      const mk1 = LEGS[leg].marks.find(x => k0 < x[0] && m.km >= x[0]); const rows = i % 6 === 0 || mk1 ? E.standings(rc) : null;
+      if (rows) { const q = rows.findIndex(x => x.tm.me) + 1; if (prevRank && q !== prevRank && m.km > .4) { const o = rows[q < prevRank ? q : q - 2]; if (Math.abs(q - prevRank) >= 1 && (m.leg > 0 || m.km > rc.breakKm - 1)) rlog(q < prevRank ? `${esc(m.rs[m.run.id].name)}が${o ? esc(o.tm.name) + "を抜き、" : ""}${q} 位に上がった。` : `${o ? esc(o.tm.name) + "に抜かれ、" : ""}${q} 位に下がった。`, q < prevRank ? "is-good" : "is-bad"); } prevRank = q; if (mk1) rlog(`${mk1[1].split(" ")[0]}を ${q} 位で通過。${rows[0].tm.me ? "先頭を走っている" : `先頭と ${gapFmt(rows[q - 1].gap)}差`}。`); }
+      if (E0 >= 25 && m.run.E < 25) rlog(`${esc(m.rs[m.run.id].name)}の足取りが重くなってきた。`, "is-bad");
+      const c = calls0(m, k0, m.km); if (c != null && !rc.auto) { playing = false; asked = c; shoutOn = false; KG1.sfx("alert"); drawDock(); ask(c); return "ask"; }
+    }
+  };
+  /* 現実的：脱水・低体温によるブレーキ */
+  const brake = m => { const s = m.run, wx = rc.wx[rc.day - 1], tp = E.tempNow(wx, LEGS[m.leg]); if (s.trouble || m.km < 12) return; const p = .000012 * (tp > 11 ? 3 : tp < 2 ? 2.5 : 1) * (s.E < 20 ? 5 : 1) * (s.plan === "all" || s.plan === "push" ? 1.6 : 1); if (Math.random() < p) { s.trouble = 1.12 + Math.random() * .1; rlog(`${esc(m.rs[s.id].name)}がふらついた。${tp > 8 ? "脱水" : "低体温"}の兆しがある。`, "is-event"); } };
+  const legEnd = (leg, ev) => {
+    playing = false; asked = null; $("#ask").hidden = true; $("#tick").hidden = false; const m = mine(), l = LEGS[leg]; if (ev === "kuri") rlog(`${l.to}中継所で繰り上げスタートになった。`, "is-event"); else rlog(leg === 4 || leg === 9 ? `${l.to}にフィニッシュした。${fmt(m.legT[leg])}。` : `${l.to}中継所で襷を渡した。${fmt(m.legT[leg])}。`, "is-event"); KG1.sfx(ev === "kuri" ? "bad" : "good");
+    prevRank = 0; hand = { leg, ev, t: 0 }; drawBand();
+    if (leg === 4) { E.runToEnd(rc); S.phase = "day1"; } else if (leg === 9) { E.runToEnd(rc); S.phase = "final"; } save();
+    const go = () => { hand && (hand.done = true); if (leg === 4) day1Result(); else if (leg === 9) finalResult(); else relaySheet(); }; reduced() ? go() : setTimeout(go, 1700);
+  };
+  const skip = () => { if (asked) return KG1.toast("先に指示を決める"); if (!ov().hidden || hand && !hand.done) return; let g = 0; while (g++ < 4000) { const r = advance(1); if (r) break; } still.jump = true; drawBand(); drawProf(); drawRank(); };
+
+  /* ---- 結果 ---- */
+  const resTable = (rows, val) => `<table class="kg1-ledger"><tbody>${rows.map((t, i) => `<tr class="${t.me ? "me" : ""} ${i === 9 ? "seed" : ""}"><td>${i + 1}　<i class="sash" style="background:${t.sash === "#ffffff" ? t.c1 : t.sash}"></i>${esc(t.name)}</td><td>${fmt(val(t))}</td></tr>`).join("")}</tbody></table>`;
+  const legTable = (a, b) => { const m = mine(); return `<table class="kg1-ledger"><thead><tr><th>区間・選手</th><th>タイム</th><th>区間</th></tr></thead><tbody>${LEGS.slice(a, b).map((l, k) => { const i = a + k; E.rankLeg(rc, i); const r = m.rs[m.order[i]], q = m.legRank[i], nr = m.legT[i] < l.rec; return `<tr><td>${l.n}　${esc(r.name)}（${r.gr} 年）</td><td>${fmt(m.legT[i])}</td><td class="${q <= 3 ? "is-pos" : ""}">${q === 1 ? "区間賞" : q + " 位"}${nr ? "・記録超え" : ""}</td></tr>`; }).join("")}</tbody></table>`; };
+  const day1Result = () => {
+    const o = rc.T.slice().sort((a, b) => a.out - b.out), i = o.findIndex(t => t.me), m = o[i], g = m.out - o[0].out; S.d1 = i + 1;
+    openSheet(`<p class="eyebrow">1 月 2 日・往路の結果</p><div class="big">往路 ${i + 1}<small> 位　${fmt(m.out)}</small></div><p class="lead">${i === 0 ? "往路優勝。" : `先頭の${esc(o[0].name)}と ${gapFmt(g)}差。`}${g > 600 ? "10 分を超えたので、復路は 8:10 の一斉スタートになる。見た目の順位と総合順位が変わることに気をつける。" : i ? "復路はこの差のままスタートする。" : ""}10 位と${i < 10 ? `は ${gapFmt(o[9].out - m.out)}` : `の差は ${gapFmt(m.out - o[9].out)}`}。</p><div class="cols"><div><div class="kg1-h">自校の 5 人</div>${legTable(0, 5)}</div><div><div class="kg1-h">往路の順位</div>${resTable(o, t => t.out)}</div></div><div class="foot"><button class="kg1-btn is-primary" data-x>翌朝の復路へ進む</button></div>`, { required: true, wide: true, then: () => { roster().forEach(r => { if (!S.order.slice(0, 5).includes(r.id) && rnd() < .35) r.form = clamp(r.form + (rnd() < .5 ? -1 : 1), -2, 2); }); S.phase = "am"; save(); orderScreen(2); } });
+  };
+  const finalResult = () => {
+    const o = rc.T.slice().sort((a, b) => a.total - b.total), i = o.findIndex(t => t.me), m = o[i], rk = i + 1, back = rc.T.slice().sort((a, b) => (a.total - a.out) - (b.total - b.out)).findIndex(t => t.me) + 1; for (let k = 0; k < 10; k++) E.rankLeg(rc, k);
+    const prize = m.legRank.map((q, k) => q === 1 ? k : -1).filter(k => k >= 0), nrec = rc.legWin.map((w, k) => ({ w, k })).filter(x => x.w.t < LEGS[x.k].rec);
+    KG1.sfx(rk <= 10 ? "good" : "bad"); const h = rk === 1 ? "総合優勝。胴上げが始まった" : rk <= 3 ? "表彰台に上がった" : rk <= 10 ? "シード権を手にした" : `シード権まで ${gapFmt(m.total - o[9].total)}届かなかった`;
+    openSheet(`<p class="eyebrow">1 月 3 日・総合成績</p><div class="big">総合 ${rk}<small> 位　${fmt(m.total)}</small></div><h2>${h}</h2><p class="lead">往路 ${S.d1} 位、復路 ${back} 位。${m.dnfSash.length ? `襷は ${m.dnfSash.map(n => LEGS[n - 1].to).join("・")}で途切れた。` : "襷は最後までつながった。"}${prize.length ? `区間賞は${prize.map(k => `${k + 1} 区の${esc(m.rs[m.order[k]].name)}`).join("、")}。` : ""}${rk > 1 ? `優勝は${esc(o[0].name)}（${fmt(o[0].total)}）。` : ""}</p><div class="cols"><div><div class="kg1-h">自校の 10 人</div>${legTable(0, 10)}${nrec.length ? `<div class="kg1-h">区間記録を超えた走り</div>${nrec.map(x => `<p>${x.k + 1} 区 ${esc(x.w.name)}（${esc(x.w.team)}）${fmt(x.w.t)}</p>`).join("")}` : ""}</div><div><div class="kg1-h">総合順位 <span class="aside">10 位までシード権</span></div>${resTable(o, t => t.total)}</div></div><div class="foot"><button class="kg1-btn is-primary" data-x>春を迎える</button></div>`, { required: true, wide: true, then: () => {
+      m.legRank.forEach((q, k) => { const r = byId(m.order[k]); r && r.hist.push({ y: S.year, n: k + 1, r: q }); }); S.hist.unshift({ y: S.year, a: S.d1, b: back, r: rk, t: m.total }); S.rep = clamp(S.rep + (rk === 1 ? 10 : rk <= 3 ? 7 : rk <= 10 ? 3 : -4) + prize.length + (58 - S.rep) * .12, 5, 100); log(`本大会は総合 ${rk} 位（${fmt(m.total)}）。${rk <= 10 ? "シード権を得た。" : "来年は予選会から。"}`, rk <= 10 ? "is-good" : "is-bad"); endYear(o.slice(0, 10).map(t => t.id)); } });
+  };
+  const watchRace = () => {
+    S.wx = [E.mkWeather(), E.mkWeather()]; S.teams.forEach(t => t.roster.forEach(r => { r.fat = 24; E.rollForm(r); })); rc = newRace(false); E.startDay(rc, 1); E.runToEnd(rc); E.startDay(rc, 2); E.runToEnd(rc); const o = rc.T.slice().sort((a, b) => a.total - b.total); rc = null;
+    openSheet(`<p class="eyebrow">1 月 3 日・沿道</p><h2>優勝は${esc(o[0].name)}</h2><p class="lead">走れなかった悔しさを、選手たちは黙って見つめていた。</p>${resTable(o, t => t.total)}<div class="foot"><button class="kg1-btn is-primary" data-x>春を迎える</button></div>`, { required: true, then: () => { S.hist.unshift({ y: S.year }); roster().forEach(r => r.guts = clamp(r.guts + 4, 0, 97)); log("本大会を沿道から見た。全員の粘りが 4 上がった。"); endYear(o.slice(0, 10).map(t => t.id)); } });
+  };
+  /* ---- 卒業と勧誘 ---- */
+  const endYear = seeds => {
+    rc = null; hand = null; tickT = []; drawTick(); still.jump = true; S.seeds = seeds; S.qual = null; S.order = null; S.lost = roster().filter(r => r.gr === 4).map(r => r.name); const used = new Set(allTeams().flatMap(t => t.roster.map(r => r.name)));
+    S.me.roster = roster().filter(r => r.gr < 4); roster().forEach(r => { r.gr++; r.fat = 18; r.form = 0; r.inj = 0; r.foc = ""; });
+    S.teams.forEach(t => { t.base = t.base == null ? t.lv : t.base; t.lv += gauss() * 5 + (t.base - t.lv) * .25; t.roster = t.roster.filter(r => r.gr < 4); t.roster.forEach(r => { r.gr++; r.spd -= 2 + rnd() * 3.5; r.form = 0; }); while (t.roster.length < 14) t.roster.push(E.mkRunner(t.lv + 13 + rnd() * 14, 11, 1, used, { sta: -8, up: -6, dn: -5 })); });
+    const n = 10; S.cand = Array.from({ length: n }, (_, k) => { const c = E.mkRunner(1779 - S.rep * .42 + (k - 4.5) * 2, 13, 1, used, pick([null, null, { up: 26 }, { dn: 26 }, { sta: 16 }])); c.cost = clamp(Math.round((1788 - c.spd) * .42 + (c.pot - 1) * 16 + Math.max(0, c.up - 60) * .22 + 7), 3, 40); return c; }).sort((a, b) => b.cost - a.cost); S.got = []; S.pts = Math.round(42 + S.rep * .55); S.phase = "spring"; S.month = 13; mode = "season"; win = ""; save(); frame(); springScreen();
+  };
+  const springScreen = () => {
+    const need = Math.min(S.cand.length, 20 - roster().length), used = S.got.reduce((a, id) => a + S.cand.find(c => c.id === id).cost, 0), left = S.pts - used;
+    openSheet(`<p class="eyebrow">3 月・卒業と勧誘</p><h2>4 年生 ${S.lost.length} 人が卒業した</h2><p class="lead">${S.lost.map(esc).join("、")}。来年の新入生を ${need} 人まで誘える。声をかける力は評判で決まり、残り <b class="kg1-num">${left}</b> / ${S.pts}。</p><div>${S.cand.map(c => { const on = S.got.includes(c.id), off = !on && (c.cost > left || S.got.length >= need); return `<button class="pl sel" data-c="${c.id}" aria-pressed="${on}" ${off ? "disabled" : ""}><span class="a" style="color:inherit">${esc(c.name)}<small style="color:inherit">10000 m ${fmt(c.spd)}</small></span><span class="b">${on ? "✓ " : ""}${c.cost}</span><span class="c" style="color:inherit"><span>持久力 ${Math.round(c.sta)}</span><span>上り ${Math.round(c.up)}</span><span>下り ${Math.round(c.dn)}</span><span>伸びしろ ${c.pot > 1.3 ? "とても大きい" : c.pot > 1.05 ? "大きい" : c.pot > .8 ? "ふつう" : "小さい"}</span></span></button>`; }).join("")}</div><p class="hint">誘わなかった枠には、一般入部の選手が入る。</p><div class="foot"><button class="kg1-btn is-primary" id="sp1">${S.got.length} 人を迎えて ${S.year + 1} 年目を始める</button></div>`, { required: true, wide: true });
+    $$("[data-c]").forEach(b => b.onclick = () => { const id = +b.dataset.c, y = $("#sh").scrollTop; S.got = S.got.includes(id) ? S.got.filter(x => x !== id) : [...S.got, id]; springScreen(); $("#sh").scrollTop = y; });
+    $("#sp1").onclick = () => { closeSheet(); const u = new Set(allTeams().flatMap(t => t.roster.map(r => r.name))); S.got.forEach(id => { const c = S.cand.find(x => x.id === id); delete c.cost; roster().push(c); }); while (roster().length < 20) roster().push(E.mkRunner(1798 - S.rep * .2, 12, 1, u)); S.year++; S.month = 4; S.phase = ""; S.inRace = S.seeds.includes(99); S.cand = null; log(`${S.year} 年目が始まった。${S.inRace ? "シード校として本大会に出られる。" : "10 月の予選会から本大会をめざす。"}`, "is-event"); save(); win = innerWidth >= 920 ? "train" : ""; frame(); };
+  };
+
+  /* ---- レース中の窓 ---- */
+  const drawRank = () => {
+    const rows = E.standings(rc), i = rows.findIndex(r => r.tm.me), a = clamp(i - 3, 0, rows.length - 7); const show = rows.slice(a, a + 7), g = rows[i].gap;
+    set($("#rank"), `<div class="h"><span>総合順位</span><span>自校との差</span></div><div class="in">${show.map(r => { const d = r.gap - g; return `<div class="rk ${r.tm.me ? "me" : ""} ${r.rank === 11 ? "seed" : ""} ${Math.abs(r.rank - i - 1) > 1 ? "far" : ""}"><span class="n">${r.rank}</span><i style="background:${r.tm.c1}"></i><span class="t">${esc(r.tm.name)}</span><span class="g">${r.tm.me ? "" : (Math.abs(d) < .5 ? "" : d < 0 ? "−" : "＋") + fmt(Math.abs(d))}</span></div>`; }).join("")}</div>`);
+  };
+  const wRank = b => { const rows = E.standings(rc); set(b, `<table class="kg1-ledger"><thead><tr><th>総合</th><th>地点</th><th>先頭との差</th></tr></thead><tbody>${rows.map(r => `<tr class="${r.tm.me ? "me" : ""} ${r.rank === 10 ? "seed" : ""}"><td>${r.rank}　<i class="sash" style="background:${r.tm.sash === "#ffffff" ? r.tm.c1 : r.tm.sash}"></i>${esc(r.tm.name)}</td><td>${r.tm.done ? "着" : `${r.tm.leg + 1} 区 ${r.tm.km.toFixed(1)}`}</td><td>${r.rank === 1 ? "—" : "＋" + fmt(r.gap)}</td></tr>`).join("")}</tbody></table>${rc.day === 2 ? '<p class="hint sec">復路の順位は、往路の時間差を足した総合の順位。</p>' : ""}`); };
+  const wLeg = b => { const m = mine(), l = LEGS[m.leg], r = m.rs[m.run.id]; set(b, `<div class="kg1-h">${l.n} 区・${l.kind}</div><p class="sec">${l.note}</p><dl class="kg1-kv is-2 sec"><div><dt>走る選手</dt><dd>${esc(r.name)}</dd></div><div><dt>いまの指示</dt><dd>${E.PACE[m.run.plan].name}</dd></div><div><dt>距離</dt><dd>${l.d} km</dd></div><div><dt>区間記録</dt><dd>${fmt(l.rec)}</dd></div></dl><div class="kg1-h">見どころ</div>${l.marks.map(x => `<div class="kg1-row" style="display:flex;justify-content:space-between"><span>${x[1]}</span><span class="kg1-num">${x[0]} km</span></div>`).join("")}${m.legT.length ? `<div class="kg1-h">ここまでの区間タイム</div>${m.legT.map((t, i) => t ? `<div class="kg1-row" style="display:flex;justify-content:space-between"><span>${i + 1} 区 ${esc(m.rs[m.order[i]].name)}</span><span class="kg1-num">${fmt(t)}</span></div>` : "").join("")}` : ""}`); };
+
+  /* 高低図：いまの区間と各校の位置 */
+  const drawProf = () => {
+    const c = $("#pf"); if (!c || mode !== "race") return; const b = c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1), W = b.width, H = b.height; if (!W) return; if (c.width !== Math.round(W * d)) { c.width = Math.round(W * d); c.height = Math.round(H * d); }
+    const x = c.getContext("2d"), cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim(), m = mine(), l = LEGS[hand && !hand.done ? hand.leg : m.leg], es = l.prof.map(p => p[1]), lo = Math.min(...es), hi = Math.max(...es, lo + 60); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, W, H);
+    const X = k => 6 + (W - 12) * k / l.d, Y = e => H - 18 - (H - 46) * (e - lo) / (hi - lo); x.beginPath(); x.moveTo(X(0), H - 16); l.prof.forEach(p => x.lineTo(X(p[0]), Y(p[1]))); x.lineTo(X(l.d), H - 16); x.closePath(); x.fillStyle = v("--surface2"); x.fill(); x.save(); x.clip(); const mk = hand && !hand.done ? l.d : m.km; x.fillStyle = v("--accent"); x.globalAlpha = .4; x.fillRect(0, 0, X(mk), H); x.restore(); x.beginPath(); l.prof.forEach((p, i) => i ? x.lineTo(X(p[0]), Y(p[1])) : x.moveTo(X(p[0]), Y(p[1]))); x.strokeStyle = v("--ink"); x.lineWidth = 1.6; x.stroke();
+    x.font = "500 12px 'Barlow Semi Condensed','Zen Kaku Gothic New',sans-serif"; x.textBaseline = "alphabetic"; x.fillStyle = v("--muted"); x.textAlign = "left"; x.fillText(l.from, 6, H - 3); x.textAlign = "right"; x.fillText(l.to, W - 6, H - 3); x.textAlign = "center"; let lx = 60; for (const q of l.marks) { const w = x.measureText(q[1]).width; if (X(q[0]) - w / 2 > lx && X(q[0]) + w / 2 < W - 50) { x.fillText(q[1], X(q[0]), H - 3); lx = X(q[0]) + w / 2 + 6; } } x.fillStyle = v("--sig"); for (const k of E.callPoints(l)) { x.beginPath(); x.moveTo(X(k), H - 16); x.lineTo(X(k) - 4, H - 23); x.lineTo(X(k) + 4, H - 23); x.fill(); }
+    if (hand && !hand.done) return; for (const t of rc.T) { if (t.done || t.leg !== m.leg || t.me || rc.t < t.startT) continue; const px = X(t.km), py = Y(E.elev(l, t.km)); x.beginPath(); x.arc(px, py - 5, 4.5, 0, 7); x.fillStyle = t.c1; x.fill(); x.strokeStyle = v("--surface"); x.lineWidth = 1.2; x.stroke(); }
+    const px = X(m.km), py = Y(E.elev(l, m.km)); x.beginPath(); x.moveTo(px, py - 2); x.lineTo(px, py - 25); x.strokeStyle = v("--ink"); x.lineWidth = 2; x.stroke(); x.fillStyle = v("--sig"); x.beginPath(); const dr = px > W - 40 ? -1 : 1; x.moveTo(px, py - 26); x.lineTo(px + 20 * dr, py - 20); x.lineTo(px, py - 14); x.fill(); c.setAttribute("aria-label", `${l.n} 区の高低図。${m.km.toFixed(1)} km を走行中`);
+  };
+
+  /* ---- 情景に渡す値 ---- */
+  const look = r => r.id * 7 % 23;
+  const view = dt => {
+    const { rh } = Scene.size(), mob = innerWidth < 920;
+    if (mode === "start") { const k = KITS[st.kit]; return { land: "sea", hour: 10.5, weather: "晴れ", season: "winter", grade: 0, crowd: .7, speed: 1, mx: innerWidth < 700 ? .4 : .5, me: { c1: k[0], c2: k[1], sash: k[2], no: "11", look: 1 }, others: [{ dx: rh * 1.05, lane: -1, c1: "#c8202f", c2: "#fff", sash: "#1d2430", no: "6", look: 2, ph: 1.1 }, { dx: -rh * 1.15, lane: 1, c1: "#e8e8ec", c2: "#2b4fa0", sash: "#7a4fc0", no: "5", look: 3, ph: 2.3 }], jump: still.jump, lift: -10 }; }
+    if (mode === "season") { const s = MON[S.month] || MON[4], camp = S.month === 8, t = me(), rs = topN(6); return { land: camp ? "camp" : "campus", hour: S.month >= 11 ? 8.2 : 9.5, weather: S.month === 6 ? "くもり" : "晴れ", season: s[1], grade: camp ? .03 : 0, crowd: 0, speed: anim ? 1.7 : .72, lift: mob ? 20 : 30, mx: mob ? .5 : .62, others: rs.map((r, i) => ({ dx: rh * (i - 2.5) * .62, lane: [0, -2, 1, -1, 2, 0][i] * .9, c1: t.c1, c2: t.c2, c3: "#2a3338", bib: false, look: look(r), ph: i * 1.3, label: r.name.split(" ")[0] })), jump: still.jump }; }
+    const m = mine(), h = hand && !hand.done ? hand : null, li = h ? h.leg : m.leg, l = LEGS[li], km = h ? l.d : Math.min(l.d, m.km), wx = rc.wx[rc.day - 1], sc = d => Math.sign(d) * rh * .62 * Math.pow(Math.abs(d), .55); const r = m.rs[h ? m.order[li] : m.run.id];
+    const v = { land: E.landAt(l, km), hour: 8 + rc.t / 3600, weather: wx.kind, snow: wx.kind === "雪", season: "winter", grade: E.grade(l, km), crowd: [5, 6].includes(l.n) && km > 4 && km < 16 ? .45 : .82, speed: playing ? 1 : asked ? .8 : h ? .15 : ov().hidden ? .8 : 0, stop: h && !playing, car: !(li === 0 && km < 2), lift: lift = lift + ((mob ? 36 + (asked ? 150 : 0) : 44 + (asked ? 128 : 0)) - lift) * (still.jump ? 1 : Math.min(1, dt * 7)), jump: still.jump, others: [], me: { c1: m.c1, c2: m.c2, sash: m.dnfSash.includes(li) && li !== 4 && li !== 9 ? "#ffffff" : m.sash, no: String(li + 1), look: look(r), label: r.name, tired: clamp((45 - m.run.E) / 45, 0, 1) } };
+    if (h) { v.relay = { name: li === 4 || li === 9 ? l.to + " FINISH" : l.to + "中継所", x: rh * .45 }; if (li !== 4 && li !== 9 && h.ev !== "kuri") { const n = m.rs[m.order[li + 1]]; v.me.stand = true; v.me.hold = true; v.me.reach = 1; v.me.noSash = true; v.others.push({ dx: rh * .72, lane: 0, c1: m.c1, c2: m.c2, no: String(li + 2), look: look(n), stand: true, reach: -1, label: n.name }); } return v; }
+    if (m.done) return v; const p = E.posOf(m), near = [];
+    for (const t of rc.T) { if (t.me || t.done || rc.t < t.startT) continue; const d = (E.posOf(t) - p) * 1000; if (Math.abs(d) < 60) near.push({ t, d }); } near.sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
+    const ids = new Set(); near.slice(0, 12).forEach((n, i) => { const q = n.t.rs[n.t.run.id]; let x = lookDx.get(n.t.id); const tg = sc(n.d + (Math.abs(n.d) < .8 ? (n.t.id % 5 - 2) * .5 : 0)); x = x == null || still.jump ? tg : x + (tg - x) * Math.min(1, dt * 4); lookDx.set(n.t.id, x); ids.add(n.t.id); v.others.push({ dx: x, lane: [-1.7, -.9, .9, 1.7, -2.4][n.t.id % 5], c1: n.t.c1, c2: n.t.c2, sash: n.t.sash, no: String(n.t.id + 1), look: look(q), ph: n.t.id * 1.1, tired: clamp((35 - n.t.run.E) / 35, 0, 1), label: i < (mob ? 2 : 4) ? n.t.name : "" }); }); for (const k of lookDx.keys()) if (!ids.has(k)) lookDx.delete(k);
+    v.lead = E.standings(rc)[0].tm.me && rc.day === 1 || !rc.T.some(t => !t.me && E.posOf(t) > p); const rest = (l.d - km) * 1000; if (rest < 120) v.relay = { name: li === 4 || li === 9 ? "FINISH" : l.to + "中継所", x: sc(rest) + rh * .5 }; else { const q = l.marks.find(z => Math.abs(z[0] - km) < .18); if (q) v.mark = { name: q[1].split(" ")[0], x: (q[0] - km) / .18 * innerWidth * .8 }; const w = E.WATER.find(z => Math.abs(z - km) < .12); if (w) v.water = (w - km) / .12 * innerWidth * .7; } return v;
+  };
+  let acc = 0, lift = 40;
+  const loop = now => {
+    const dt = Math.min(.05, (now - last) / 1000 || .016); last = now;
+    try {
+      if (mode === "race" && rc && playing) { acc += dt * spd / E.DT; const n = Math.floor(acc); acc -= n; if (n) advance(n); }
+      if (tickT.length && tickT[0].e < now) { tickT.shift(); drawTick(); }
+      uiT += dt; if (mode === "race" && rc && uiT > .25 && playing) { uiT = 0; drawBand(); drawProf(); drawRank(); if (win === "rank" || win === "leg" || win === "log") { const w = $("#winb"), y = w.scrollTop; drawWin(); w.scrollTop = y; } }
+      if (document.visibilityState !== "hidden") { const v = view(dt); v.reduced = reduced(); Scene.draw(v, dt); still.jump = false; const lab = mode === "race" ? `${LEGS[mine().leg].n} 区を走る${mine().rs[mine().run.id].name}` : "練習で走る選手たち"; const cv = $("#cv"); if (cv.dataset.l !== lab) { cv.dataset.l = lab; cv.setAttribute("aria-label", lab); } }
+    } catch (e) { console.error(e); }
+    requestAnimationFrame(loop);
+  };
+  addEventListener("resize", () => { Scene.resize(); drawProf(); });
+  addEventListener("keydown", e => { if (e.target.matches && e.target.matches("input,textarea")) return; if (e.key === "Escape" && win && ov().hidden) { win = ""; frame(); } if (e.key === " " && mode === "race" && ov().hidden && !asked && (e.target === document.body)) { e.preventDefault(); $("#pp").click(); } if (asked && ov().hidden && "1234".includes(e.key)) { const b = $$("#ask [data-pl]")[+e.key - 1]; b && b.click(); } });
+  loadOpt(); startScreen(); requestAnimationFrame(loop);
+  window.__ek = { get S() { return S; }, get rc() { return rc; }, get mode() { return mode; }, get asked() { return asked; }, set spd(v) { spd = v; } };
+})();
+
+</script>
+</body>
+</html>
