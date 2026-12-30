@@ -2,6 +2,8 @@
 
 架空の大学の監督になり、選手を育てて 10 区間・217.1 km の往復駅伝に挑むブラウザゲーム。`index.html` 1 つで動く（スマホ・PC、オフライン可）。
 
+**遊ぶ / Play**: https://kami2news.github.io/ekiden-kantoku/
+
 ![海沿いを走る選手たち](screenshot.png)
 
 ![中継所の襷渡し](screenshot-relay.png)
