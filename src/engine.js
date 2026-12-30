@@ -185,14 +185,14 @@ const Engine = (() => {
   const DT = 2, legsOf = rc => COURSES[rc.cid].legs, baseOf = rc => rc.cid === "hakone" && rc.day === 2 ? HALF : 0;
   const mkRace = (teams, meId, wx1, wx2, diff, cid) => {
     const C = COURSES[cid || "hakone"], L = C.legs, N = Math.round(L[L.length - 1].end * 10) + 1;
-    const T = teams.map(t => ({ id: t.id, name: t.name, c1: t.c1, c2: t.c2, sash: C.ind ? null : t.sash, order: t.order.slice(), rs: Object.fromEntries(t.roster.map(r => [r.id, r])), bond: t.bond == null ? 50 : t.bond, recon: t.recon || 0,
+    const T = teams.map(t => ({ id: t.id, name: t.name, c1: t.c1, c2: t.c2, sash: C.ind ? null : t.sash, order: t.order.slice(), rs: Object.fromEntries(t.roster.map(r => [r.id, r])), bond: t.bond == null ? 50 : t.bond, recon: t.recon || 0, e0: t.e0 || 0,
       legT: [], legRank: [], off: 0, startT: 0, leg: 0, km: 0, run: null, done: false, dnfSash: [], pass: new Array(N).fill(null), out: null, me: t.id === meId, rname: t.rname, mate: t.mate }));
     return { cid: C.id, T, meId, wx: [wx1, wx2 || wx1], diff, t: 0, day: 1, legWin: Array(L.length).fill(null), events: [], breakKm: L[0].d * (.7 + rnd() * .17), day1Lead: 0, finished: false, kuri: [] };
   };
   const startRunner = (rc, tm, legI, t) => {
     const L = legsOf(rc), r = tm.rs[tm.order[legI]], leg = L[legI];
     tm.leg = legI; tm.km = 0; tm.startT = t;
-    tm.run = { id: r.id, E: 100 - Math.max(0, r.fat - 25) * .25 + r.form * 1.5 + (tm.bond - 50) * .05, plan: "even", fp: flatPace(r, leg.d, leg.kf) * formMul(r.form) * (1 + Math.max(0, r.fat - 30) * .0006) * (1 + gauss() * .0035), shout: 0, pace: 180, trouble: 0, aiAgg: gauss(), hold: 0, surge: 0, dr: 1 };
+    tm.run = { id: r.id, E: 100 - Math.max(0, r.fat - 25) * .25 + r.form * 1.5 + (tm.bond - 50) * .08 + (tm.e0 || 0), plan: "even", fp: flatPace(r, leg.d, leg.kf) * formMul(r.form) * (1 + Math.max(0, r.fat - 30) * .0006) * (1 + gauss() * .0035), shout: 0, pace: 180, trouble: 0, aiAgg: gauss(), hold: 0, surge: 0, dr: 1 };
     const i = Math.round(leg.start * 10); tm.pass[i] = tm.pass[i] ?? t;
   };
   const startDay = (rc, day) => {
