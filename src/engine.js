@@ -103,15 +103,15 @@ const Engine = (() => {
   /* ---------- 選手 ----------
      spd: 10000 m の地力（秒）。ほかは 0〜100 で、50 がふつう */
   const STATS = {
-    sta: ["持久力", "長い区間でも速さが落ちにくい"], up: ["上り", "坂を上るときに失速しにくい"], dn: ["下り", "下り坂で速い"], kick: ["スパート", "残り 3 km から「出し切る」ときに速い"],
-    guts: ["粘り", "苦しくなってからの失速が小さい"], pack: ["集団走", "ほかの選手の後ろで楽に走れる"], solo: ["単独走", "まわりに誰もいなくても速さを保てる"], hot: ["暑さ", "気温の高い日に体力が減りにくい"], cld: ["寒さ", "寒い日や雪の日に体力が減りにくい"],
-    ment: ["平常心", "当日の調子が崩れにくい"], tough: ["丈夫さ", "故障しにくい"], rec: ["回復力", "疲れが早く抜ける"],
+    sta: ["持久力", "長い区間でも速さが落ちにくい"], up: ["上り", "坂を上るときに失速しにくい"], dn: ["下り", "下り坂で速い"], kick: ["スパート", "残り 3 km から「出し切る」「攻める」と速い。揺さぶるときにも効く"],
+    guts: ["粘り", "苦しくなってからの失速が小さい"], pack: ["集団走", "前の選手が近いと速く、後ろで楽に走れる"], solo: ["単独走", "まわりに誰もいなくても速さを保てる"], hot: ["暑さ", "気温が 10 ℃ を超える日に速く、体力も減りにくい"], cld: ["寒さ", "気温が 5 ℃ を下回る日に速く、体力も減りにくい"],
+    ment: ["平常心", "当日の調子が上がりやすい。揺さぶられても崩れない"], tough: ["丈夫さ", "故障しにくい"], rec: ["回復力", "疲れが早く抜ける"],
   };
   const SK = Object.keys(STATS);
   const GROW = { early: ["早熟", [0, 1.32, 1.1, .85, .68]], mid: ["ふつう", [0, 1.13, 1.05, .96, .86]], late: ["晩成", [0, .78, .96, 1.18, 1.26]] };
   const TRAITS = {
     yama: ["山の申し子", "上り坂で体力の減りが 1 割少ない"], kuda: ["下りの名手", "下り坂で体力の減りが 1 割少ない"], eki: ["駅伝男", "駅伝の日は調子が上がりやすい"], big: ["大舞台が苦手", "本大会の日は調子が下がりやすい"], slow: ["尻上がり型", "最初の 5 km は遅いが、10 km を過ぎると速くなる"], front: ["先行型", "最初の 5 km が速い。追う展開は少し苦手"],
-    ame: ["雨と雪に強い", "雨や雪の日に少し速くなる"], tetsu: ["鉄の足", "故障の起こりやすさが半分"], mushi: ["練習の虫", "伸びが 1 割大きいが、疲れもたまりやすい"], mood: ["ムードメーカー", "毎月、チームの結束が上がる"], oi: ["追い上げ型", "前に見える相手がいると速くなる"], nige: ["逃げ上手", "先頭を走ると速くなる"], neba: ["あきらめない", "失速が 2 割小さい"], cool: ["勝負師", "「揺さぶる」が効きやすく、消耗も少ない"],
+    ame: ["雨と雪に強い", "雨や雪の日に少し速くなる"], tetsu: ["鉄の足", "故障の起こりやすさが半分"], mushi: ["練習の虫", "伸びが 1 割大きいが、疲れもたまりやすい"], mood: ["ムードメーカー", "毎月、チームの結束が上がる"], oi: ["追い上げ型", "前に見える相手がいると速くなる"], nige: ["逃げ上手", "先頭を走ると速くなる"], neba: ["あきらめない", "失速が 2 割小さい"], cool: ["勝負師", "「揺さぶる」が 2 割決まりやすく、消耗も半分"],
   };
   let nid = 1;
   const s50 = sd => clamp(50 + gauss() * sd, 8, 95);
@@ -128,7 +128,7 @@ const Engine = (() => {
   /* ---------- 時間の見積もり ---------- */
   const K = 0.9507;                        // 本番の環境補正（tools/sim.js で合わせた）
   const gradeMul = (g, r) => g >= 0 ? 1 + Math.min(g, .09) * (5.0 - 3.0 * r.up / 100) : 1 + Math.max(g, -.075) * (0.6 + 1.5 * r.dn / 100);
-  const flatPace = (r, d, kf) => (kf || 1) * r.spd * Math.pow(d / 10, 1.078 - .03 * r.sta / 100) / d * K;   // 秒/km
+  const flatPace = (r, d, kf) => (kf || 1) * r.spd * Math.pow(d / 10, 1.074 - .022 * r.sta / 100) / d * K;   // 秒/km
   const formMul = f => 1 - f * .0055;      // f: −2〜+2
   const estTime = (r, leg, wx, useForm) => {
     let t = 0; const fp = flatPace(r, leg.d, leg.kf) * (useForm ? formMul(r.form) : 1) * (1 + Math.max(0, r.fat - 30) * .0006);
@@ -158,7 +158,7 @@ const Engine = (() => {
     ["関東文理大", "#3a4a63", "#ffffff", "#8fd0e8", 17], ["常磐野大", "#8a5a2b", "#ffffff", "#f3e2b8", 18], ["麗泉大", "#4aa3e0", "#ffffff", "#ffffff", 19], ["紅葉坂大", "#a3283f", "#ffd9a8", "#ffe28a", 20],
     ["武蔵台大", "#254f43", "#ffffff", "#c9e265", 21], ["鹿島灘大", "#0a4a7a", "#ffcf5a", "#ffcf5a", 22], ["大宮北大", "#d85a7f", "#ffffff", "#ffffff", 23], ["神田橋大", "#5a5f69", "#ffffff", "#ff7a3a", 24], ["日輪大", "#e2572b", "#ffffff", "#ffe9a0", 25],
   ];
-  const levelBase = i => 1688 + i * 4.4;                        // 順に層が薄くなる
+  const levelBase = i => 1688 + Math.min(i, 10) * 4.4 + Math.max(0, i - 10) * 2.6;                        // 順に層が薄くなる
   const mkTeam = (u, i, used) => {
     const t = { id: i, name: u[0], c1: u[1], c2: u[2], sash: u[3], lv: levelBase(i) + gauss() * 5, roster: [] };
     for (let k = 0; k < 14; k++) { const gr = 1 + k % 4; t.roster.push(mkRunner(t.lv + (2.5 - gr) * 7 + k * 1.6 - 9, 13, gr, used)); }
@@ -175,7 +175,7 @@ const Engine = (() => {
     }
     return out;
   };
-  const rollForm = (r, cid) => { const big = cid === "hakone", ek = !(COURSES[cid] || {}).ind; let m = -(Math.max(12, r.fat) - 22) * .024 + (r.ment - 50) * .004 + ((r.mot || 3) - 3) * .16; if (ek && has(r, "eki")) m += .5; if (big && has(r, "big")) m -= .55; r.form = clamp(Math.round(gauss() * (1.2 - .5 * r.ment / 100) + m), -2, 2); };
+  const rollForm = (r, cid) => { const big = cid === "hakone", ek = !(COURSES[cid] || {}).ind; let m = -(Math.max(12, r.fat) - 22) * .024 + (r.ment - 55) * .009 + ((r.mot || 3) - 3) * .16; if (ek && has(r, "eki")) m += .5; if (big && has(r, "big")) m -= .55; r.form = clamp(Math.round(gauss() * (1.2 - .5 * r.ment / 100) + m), -2, 2); };
   const FORM = { "-2": "絶不調", "-1": "不調", 0: "普通", 1: "好調", 2: "絶好調" };
 
   /* ---------- レース ---------- */
@@ -226,31 +226,34 @@ const Engine = (() => {
      c: {ahead: 前との距離 m, aheadPace, behind: 後ろとの距離 m, lead, shout, pack: 1 区の集団の速さ} */
   const motion = (rc, leg, s, r, wx, km, plan, c, recon) => {
     const g = grade(leg, km), left = leg.d - km, P = PACE[plan]; let pm = P.mul, dm = P.dr; const base = s.fp * gradeMul(g, r) * windMul(leg, km, wx);
-    if (plan === "all" && left <= 3.2) pm *= 1 - (r.kick - 50) * (left < 1.1 ? .00032 : .0002);
-    if (c.shout > 0) { pm *= .988 - .006 * r.guts / 100; dm *= 1.12; } if (s.surge > 0) { pm *= .972; dm *= 1.25; }
+    if ((plan === "all" || plan === "push") && left <= 3.2) pm *= 1 - (r.kick - 55) * (left < 1.25 ? .0011 : .0005) * (plan === "all" ? 1 : .6);
+    if (c.shout > 0) { pm *= .988 - .006 * r.guts / 100; dm *= 1.12; } if (s.surge > 0) { pm *= .972; dm *= 1.12; }
     if (has(r, "slow")) pm *= km < 5 ? 1.005 : km > 10 ? .995 : 1; if (has(r, "front")) pm *= km < 5 ? .994 : c.ahead < 60 ? 1.0015 : 1;
     let pace = base * pm;
-    if (plan === "follow" && c.ahead < 60) { const want = clamp(c.aheadPace * (c.ahead > 6 ? .988 : 1), base * .966, base * 1.03); pace = want; dm = Math.pow(base / want, 14) * (c.ahead < 14 ? .93 : 1); }
-    if (c.ahead < 9) dm *= .9 - (r.pack - 50) * .0014; else if (c.ahead > 110 && c.behind > 40) { pace *= 1 - (r.solo - 50) * .00011; if (c.lead && has(r, "nige")) pace *= .995; }
-    if (c.ahead < 110 && plan !== "follow") pace *= .997 - .002 * r.guts / 100 - (has(r, "oi") ? .0035 : 0);
+    if (plan === "follow" && c.ahead < 60) { const want = clamp(c.aheadPace * (c.ahead > 6 ? .988 : 1), base * .966, base * 1.03); pace = want; dm = Math.pow(base / want, 14) * (c.ahead < 14 ? .86 - (r.pack - 50) * .002 : 1); }
+    if (c.ahead < 40) pace *= 1 - (r.pack - 55) * .00022;
+    if (c.ahead < 9) dm *= .9 - (r.pack - 50) * .003; else if (c.ahead > 110 && c.behind > 40) { pace *= 1 - (r.solo - 55) * .00019; if (c.lead && has(r, "nige")) pace *= .995; }
+    if (c.ahead < 110 && plan !== "follow") pace *= .9975 - .003 * r.guts / 100 - (has(r, "oi") ? .0035 : 0);
     if (wx && (wx.kind === "小雨" || wx.kind === "雪")) pace *= has(r, "ame") ? .996 : 1.0015;
     /* 1 区の牽制：仕掛けるまでは集団のまま進む */
     if (c.pack && plan !== "push" && plan !== "all") { const pk = c.pack * gradeMul(g, r); if (pace < pk) { pace = pk; dm *= .9 - (r.pack - 50) * .001; } else if (pace < pk * 1.03 && s.E > 45) { pace = pk; dm *= 1.13 - (r.pack - 50) * .001; } }
     const temp = wx ? tempNow(wx, leg) : 8, heat = Math.min(.2, Math.max(0, temp - 9) * .013) * (1.6 - 1.2 * r.hot / 100), cold = Math.max(0, 3 - temp) * .012 * (1.6 - 1.2 * r.cld / 100);
+    pace *= 1 - (r.hot - 50) * .000045 * clamp(temp - 9, 0, 9) - (r.cld - 50) * .000045 * clamp(5 - temp, 0, 7);
     let hill = (g > .02 ? (60 - r.up) * .0022 : 0) + (g < -.02 ? (55 - r.dn) * .0022 : 0); if (g > .02 && has(r, "yama")) dm *= .9; if (g < -.02 && has(r, "kuda")) dm *= .9; if (recon === leg.n) dm *= .975;
-    const len = Math.max(leg.d, 7.5), drain = (rc.cid === "hakone" ? 95 : 85) / len * dm * (1.13 - .26 * r.sta / 100) * (1 + heat + cold + hill);
+    const len = Math.max(leg.d, 7.5), drain = (rc.cid === "hakone" ? 95 : 85) / len * dm * (1.09 - .18 * r.sta / 100) * (1 + heat + cold + hill);
     return { pace, drain, heat };
   };
-  const fade = (E, r) => E < 25 ? 1 + (.145 - .045 * r.guts / 100) * (has(r, "neba") ? .8 : 1) * Math.pow(1 - Math.max(0, E) / 25, 1.3) + Math.max(0, -E) * .001 : 1;
+  const fade = (E, r) => E < 25 ? 1 + (.16 - .075 * r.guts / 100) * (has(r, "neba") ? .8 : 1) * Math.pow(1 - Math.max(0, E) / 25, 1.3) + Math.max(0, -E) * .001 : 1;
   /* 見込み：いまの指示を区間の終わりまで続けた場合 */
   const forecast = (rc, tm, plan, o = {}) => {
     const leg = legsOf(rc)[tm.leg], s = { ...tm.run, surge: o.shake ? 1 : tm.run.surge }, r = tm.rs[s.id], wx = rc.wx[rc.day - 1], c0 = o.ctx || { ahead: 999, behind: 999 }; let k = tm.km, e = s.E - (o.shake ? shakeCost(r) : 0), t = Math.max(0, rc.t - tm.startT), dry = null, sh = o.shout ? 3 : s.shout;
     while (k < leg.d - 1e-9) { const w = Math.min(.1, leg.d - k), m = motion(rc, leg, s, r, wx, k, plan, { ...c0, ahead: plan === "follow" ? Math.min(8, c0.ahead) : 999, aheadPace: c0.aheadPace, behind: 20, shout: sh }, tm.recon); e -= m.drain * w; if (e < 25 && dry == null) dry = k; t += m.pace * fade(e, r) * w; k += w; sh -= w; s.surge -= w; }
     return { t, e, left: leg.d - (dry == null ? leg.d : dry) };
   };
-  const shakeCost = r => has(r, "cool") ? 3.5 : 6;
-  /* 揺さぶる：まわり 15 m の相手の体力を削る。返り値は効いた相手の数 */
-  const shake = (rc, tm) => { const s = tm.run, r = tm.rs[s.id], p = posOf(tm, rc); s.E -= shakeCost(r); s.surge = 1; let n = 0; for (const o of rc.T) { if (o === tm || o.done || rc.t < o.startT) continue; if (Math.abs(posOf(o, rc) - p) * 1000 < 15) { const q = o.rs[o.run.id]; o.run.E -= (4 + rnd() * 7) * (1.35 - .7 * q.ment / 100) * (has(r, "cool") ? 1.35 : 1); n++; } } return n; };
+  const shakeOdds = (r, q) => clamp(.4 + (r.kick - q.ment) * .007 + (has(r, "cool") ? .2 : 0), .08, .9);
+  const shakeCost = r => has(r, "cool") ? 1.5 : 3;
+  /* 揺さぶる：まわり 15 m の相手の体力を削る。平常心の低い相手はついてこられず離れる。返り値は離れた相手の数 */
+  const shake = (rc, tm) => { const s = tm.run, r = tm.rs[s.id], p = posOf(tm, rc); s.E -= shakeCost(r); s.surge = 1; let n = 0; for (const o of rc.T) { if (o === tm || o.done || rc.t < o.startT) continue; if (Math.abs(posOf(o, rc) - p) * 1000 < 15) { const q = o.rs[o.run.id]; if (rnd() < shakeOdds(r, q)) { o.run.E -= 9 + rnd() * 6; o.run.hold += 4; n++; } else o.run.E -= 3; } } return n; };
 
   const stepRunner = (rc, tm, ctx) => {
     const leg = legsOf(rc)[tm.leg], s = tm.run, r = tm.rs[s.id], wx = rc.wx[rc.day - 1];
@@ -303,6 +306,6 @@ const Engine = (() => {
   const fmt = (s, sec) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = v => String(v).padStart(2, "0"); return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`; };
   const gapFmt = s => { s = Math.round(Math.abs(s)); return s < 60 ? `${s}\u00a0秒` : `${Math.floor(s / 60)}\u00a0分\u00a0${String(s % 60).padStart(2, "0")}\u00a0秒`; };
 
-  return { R, rnd, gauss, pick, clamp, LEGS, COURSES, legsOf, TOTAL, HALF, CATS, elev, grade, landAt, callPoints, WATER, mkName, mkRunner, enrich, has, STATS, SK, GROW, TRAITS, estTime, halfTime, flatPace, mkWeather, tempNow, UNIV, mkTeam, levelBase, autoOrder, rollForm, FORM, PACE, mkRace, startDay, startRunner, posOf, passAt, standings, step, rankLeg, runToEnd, forecast, shake, shakeCost, fmt, gapFmt, getNid: () => nid, setNid: v => { nid = v; }, DT };
+  return { R, rnd, gauss, pick, clamp, LEGS, COURSES, legsOf, TOTAL, HALF, CATS, elev, grade, landAt, callPoints, WATER, mkName, mkRunner, enrich, has, STATS, SK, GROW, TRAITS, estTime, halfTime, flatPace, mkWeather, tempNow, UNIV, mkTeam, levelBase, autoOrder, rollForm, FORM, PACE, mkRace, startDay, startRunner, posOf, passAt, standings, step, rankLeg, runToEnd, forecast, shake, shakeCost, shakeOdds, fmt, gapFmt, getNid: () => nid, setNid: v => { nid = v; }, DT };
 })();
 if (typeof module !== "undefined") module.exports = Engine;

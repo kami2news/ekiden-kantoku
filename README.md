@@ -44,7 +44,7 @@
 | `src/scene2d.js` | 軽い絵（canvas 2D。3D が動かない端末用） |
 | `src/ui.js` / `src/style.css` | 進行と画面 |
 | `vendor/` | ゲーム用デザイン標準 [KG1](https://github.com/kami2news/kg1-game-design) の部品と [three.js](https://threejs.org/)（MIT、`three.LICENSE.txt`） |
-| `tools/` | タイム水準の確認（`node tools/sim.js 30 hakone`）と自動で遊ばせる試験 |
+| `tools/` | タイム水準の確認（`node tools/sim.js 30 hakone`）、条件をそろえた比較（`node tools/ab.js 40`）、何百回も自動で遊ばせる検証（`tools/batch.py`・`tools/bot.js`・`tools/summary.py`） |
 
 `python3 build.py` で `index.html` にまとめる。画面の遊びの設定は sharp・ledger・ink・rule・gothic・solid・cozy・calm。
 
