@@ -159,6 +159,9 @@ const Engine = (() => {
     ["武蔵台大", "#254f43", "#ffffff", "#c9e265", 21], ["鹿島灘大", "#0a4a7a", "#ffcf5a", "#ffcf5a", 22], ["大宮北大", "#d85a7f", "#ffffff", "#ffffff", 23], ["神田橋大", "#5a5f69", "#ffffff", "#ff7a3a", 24], ["日輪大", "#e2572b", "#ffffff", "#ffe9a0", 25],
   ];
   const levelBase = i => 1688 + Math.min(i, 10) * 4.4 + Math.max(0, i - 10) * 2.6;                        // 順に層が薄くなる
+  /* 他校の監督の型。走らせ方（堅実・賭け）と、力を置く区間が違う */
+  const STYLE = { safe: { name: "堅実", mode: [.65, .35, 0], pri: null }, bold: { name: "攻め", mode: [0, .5, .5], pri: null }, out: { name: "往路重視", mode: [.1, .65, .25], pri: [5, 2, 1, 3, 4, 6, 9, 7, 8, 10] }, back: { name: "復路重視", mode: [.3, .6, .1], pri: [5, 6, 9, 7, 2, 8, 10, 3, 4, 1] }, hill: { name: "山重視", mode: [.2, .6, .2], pri: [5, 6, 2, 9, 4, 1, 3, 7, 10, 8] }, even: { name: "バランス", mode: [.15, .7, .15], pri: null } };
+  const styleOf = t => STYLE[t.style] ? t.style : ["even", "bold", "back", "out", "safe", "hill"][t.id % 6];
   const mkTeam = (u, i, used) => {
     const t = { id: i, name: u[0], c1: u[1], c2: u[2], sash: u[3], lv: levelBase(i) + gauss() * 5, roster: [] };
     for (let k = 0; k < 14; k++) { const gr = 1 + k % 4; t.roster.push(mkRunner(t.lv + (2.5 - gr) * 7 + k * 1.6 - 9, 13, gr, used)); }
@@ -166,8 +169,8 @@ const Engine = (() => {
   };
 
   /* ---------- 区間配置 ---------- */
-  const autoOrder = (roster, useForm, cid) => {
-    const C = COURSES[cid || "hakone"], L = C.legs, pool = roster.filter(r => !r.inj), out = Array(L.length).fill(null), pri = C.id === "hakone" ? [5, 2, 6, 1, 3, 4, 9, 7, 10, 8] : L.map(l => l.n).sort((a, b) => (L[b - 1].tag === 1) - (L[a - 1].tag === 1) || L[b - 1].d - L[a - 1].d);
+  const autoOrder = (roster, useForm, cid, style) => {
+    const C = COURSES[cid || "hakone"], L = C.legs, pool = roster.filter(r => !r.inj), out = Array(L.length).fill(null), pri = C.id === "hakone" ? (STYLE[style] || STYLE.even).pri || [5, 2, 6, 1, 3, 4, 9, 7, 10, 8] : L.map(l => l.n).sort((a, b) => (L[b - 1].tag === 1) - (L[a - 1].tag === 1) || L[b - 1].d - L[a - 1].d);
     for (const n of pri) {
       const leg = L[n - 1]; let best = null, bs = 1e9;
       for (const r of pool) { let s = estTime(r, leg, null, useForm); if (C.id === "hakone" && (n === 5 || n === 6)) s -= .55 * flatPace(r, leg.d, leg.kf) * leg.d; if (n === 1) s -= (r.pack - 50) * .06; if (n === L.length) s -= (r.kick - 50) * .08; if (s < bs) { bs = s; best = r; } }
@@ -185,7 +188,7 @@ const Engine = (() => {
   const DT = 2, legsOf = rc => COURSES[rc.cid].legs, baseOf = rc => rc.cid === "hakone" && rc.day === 2 ? HALF : 0;
   const mkRace = (teams, meId, wx1, wx2, diff, cid) => {
     const C = COURSES[cid || "hakone"], L = C.legs, N = Math.round(L[L.length - 1].end * 10) + 1;
-    const T = teams.map(t => ({ id: t.id, name: t.name, c1: t.c1, c2: t.c2, sash: C.ind ? null : t.sash, order: t.order.slice(), rs: Object.fromEntries(t.roster.map(r => [r.id, r])), bond: t.bond == null ? 50 : t.bond, recon: t.recon || 0, e0: t.e0 || 0,
+    const T = teams.map(t => ({ id: t.id, name: t.name, c1: t.c1, c2: t.c2, sash: C.ind ? null : t.sash, order: t.order.slice(), rs: Object.fromEntries(t.roster.map(r => [r.id, r])), bond: t.bond == null ? 50 : t.bond, recon: t.recon || 0, e0: t.e0 || 0, style: styleOf(t), mode: t.mode || null, pol: t.pol || null, flow: 0,
       legT: [], legRank: [], off: 0, startT: 0, leg: 0, km: 0, run: null, done: false, dnfSash: [], pass: new Array(N).fill(null), out: null, me: t.id === meId, rname: t.rname, mate: t.mate }));
     return { cid: C.id, T, meId, wx: [wx1, wx2 || wx1], diff, t: 0, day: 1, legWin: Array(L.length).fill(null), events: [], breakKm: L[0].d * (.7 + rnd() * .17), day1Lead: 0, finished: false, kuri: [] };
   };
@@ -193,8 +196,22 @@ const Engine = (() => {
     const L = legsOf(rc), r = tm.rs[tm.order[legI]], leg = L[legI];
     tm.leg = legI; tm.km = 0; tm.startT = t;
     tm.run = { id: r.id, E: 100 - Math.max(0, r.fat - 25) * .25 + r.form * 1.5 + (tm.bond - 50) * .08 + (tm.e0 || 0), plan: "even", fp: flatPace(r, leg.d, leg.kf) * formMul(r.form) * (1 + Math.max(0, r.fat - 30) * .0006) * (1 + gauss() * .0035), shout: 0, pace: 180, trouble: 0, aiAgg: gauss(), hold: 0, surge: 0, dr: 1 };
+    const s = tm.run, u = rnd(), q = STYLE[tm.style].mode; s.turn = leg.d * (.3 + rnd() * .26); s.res = null; s.mul = 1; s.mode = tm.mode || (u < q[0] ? "safe" : u < q[0] + q[1] ? "norm" : "bet");
+    /* 区間記録に近づくほど、縮めるのは難しい */
+    s.est = forecast(rc, tm, "even").t; const T0 = leg.rec * 1.024, T1 = leg.rec * 1.012, up = Math.max(0, r.pack + r.solo + r.guts + r.kick - 220) * .00011 * leg.rec, x = s.est - up; if (x < T0) { const e = (x > T1 ? T0 - (T0 - x) * .55 : T0 - (T0 - T1) * .55 - (T1 - x) * .06) + up; s.fp *= e / s.est; s.est = e; }
     const i = Math.round(leg.start * 10); tm.pass[i] = tm.pass[i] ?? t;
   };
+  /* 会心の走りと失速の見込み。走らせ方・当日の調子・平常心・粘り・襷の流れ・年の方針で決まる */
+  const MODE = { safe: { name: "堅実に走らせる", g: .3, b: .28, ag: 0, ab: 0 }, norm: { name: "いつもどおり", g: 1, b: 1, ag: 0, ab: 0 }, bet: { name: "賭けに出る", g: 1, b: 1, ag: .22, ab: .18 } };
+  const odds = (tm, mode) => {
+    const s = tm.run, r = tm.rs[s.id], M = MODE[mode || s.mode] || MODE.norm, P = tm.pol || {}, F = (tm.flow || 0) * (P.f || 1);
+    return { good: clamp((.12 + r.form * .035 + (r.ment - 55) * .001 + F * .032 + (P.g || 0)) * M.g + M.ag * (1 + (r.ment - 55) * .006), .01, .75), bad: clamp((.11 - r.form * .035 - ((r.guts + r.ment) / 2 - 55) * .0012 - F * .028 + (P.b || 0)) * M.b + M.ab * (1 - (r.guts - 55) * .006), .01, .7) };
+  };
+  /* 会心・失速が表に出る。返り値は "good" | "bad" | "" */
+  const turnOut = (rc, tm) => { const s = tm.run, r = tm.rs[s.id], leg = legsOf(rc)[tm.leg], o = odds(tm), u = rnd(), hill = leg.tag === 2 ? 1.5 : 1; s.res = u < o.good ? "good" : u > 1 - o.bad ? "bad" : ""; if (s.res === "good") s.mul = 1 - (.017 + rnd() * .013 + (rnd() < .1 ? .014 : 0)) * hill * (s.est < leg.rec * 1.018 ? .72 : 1); if (s.res === "bad") s.mul = 1 + .02 + rnd() * .024 + (rnd() < .1 ? .03 : 0); return s.res; };
+  /* 会心のとき：go そのまま / more さらに攻める。失速のとき：calm 立て直す / fight 粘らせる */
+  const moreOdds = r => clamp(.52 + (r.ment + r.kick - 110) * .003, .15, .85), fightOdds = r => clamp(.38 + (r.guts - 50) * .006, .1, .85);
+  const react = (rc, tm, k) => { const s = tm.run, r = tm.rs[s.id]; if (k === "more") { if (rnd() < moreOdds(r)) { s.mul -= .013; return true; } s.mul = Math.min(1, s.mul + .016); s.E -= 4; return false; } if (k === "calm") { s.hold += 16; s.mul = 1 + (s.mul - 1) * .35; return true; } if (k === "fight") { if (rnd() < fightOdds(r)) { s.mul = 1.001; return true; } s.E -= 6; return false; } return true; };
   const startDay = (rc, day) => {
     rc.day = day; rc.t = 0;
     if (day === 1) rc.T.forEach(tm => startRunner(rc, tm, 0, 0));
@@ -219,9 +236,11 @@ const Engine = (() => {
     const r = tm.rs[tm.order[legI]], w = rc.legWin[legI];
     if (!w || lt < w.t) rc.legWin[legI] = { t: lt, name: r.name, team: tm.name, teamId: tm.id, rid: r.id };
     if (legI === L.length - 1) { tm.total = rc.day1Lead + tEnd + tm.off; tm.done = true; tm.fin = tEnd; tm.km = leg.d; return; }
-    if (C.days.length > 1 && legI === C.days[0] - 1) { tm.out = tEnd + tm.off; tm.done = true; tm.fin = tEnd; tm.km = leg.d; return; }
-    startRunner(rc, tm, legI + 1, tEnd);
+    if (C.days.length > 1 && legI === C.days[0] - 1) { pass2(tm, lt); tm.flow *= .4; tm.out = tEnd + tm.off; tm.done = true; tm.fin = tEnd; tm.km = leg.d; return; }
+    pass2(tm, lt); startRunner(rc, tm, legI + 1, tEnd);
   };
+  /* 流れ：前の走者の出来が次の走者に伝わる（−2〜＋2） */
+  const pass2 = (tm, lt) => { const s = tm.run; if (s.mode === "safe") tm.flow = Math.max(0, tm.flow || 0); tm.flow = clamp((tm.flow || 0) * .5 + (s.res === "good" ? .8 : s.res === "bad" ? -.8 : 0) + (s.est ? clamp((s.est - lt) / 50, -1, 1) * .6 : 0), -2, 2); };
   /* いまの速さ（秒/km）と、1 km あたりの体力の減り。レースの計算と見込みの両方で使う
      c: {ahead: 前との距離 m, aheadPace, behind: 後ろとの距離 m, lead, shout, pack: 1 区の集団の速さ} */
   const motion = (rc, leg, s, r, wx, km, plan, c, recon) => {
@@ -247,7 +266,7 @@ const Engine = (() => {
   /* 見込み：いまの指示を区間の終わりまで続けた場合 */
   const forecast = (rc, tm, plan, o = {}) => {
     const leg = legsOf(rc)[tm.leg], s = { ...tm.run, surge: o.shake ? 1 : tm.run.surge }, r = tm.rs[s.id], wx = rc.wx[rc.day - 1], c0 = o.ctx || { ahead: 999, behind: 999 }; let k = tm.km, e = s.E - (o.shake ? shakeCost(r) : 0), t = Math.max(0, rc.t - tm.startT), dry = null, sh = o.shout ? 3 : s.shout;
-    while (k < leg.d - 1e-9) { const w = Math.min(.1, leg.d - k), m = motion(rc, leg, s, r, wx, k, plan, { ...c0, ahead: plan === "follow" ? Math.min(8, c0.ahead) : 999, aheadPace: c0.aheadPace, behind: 20, shout: sh }, tm.recon); e -= m.drain * w; if (e < 25 && dry == null) dry = k; t += m.pace * fade(e, r) * w; k += w; sh -= w; s.surge -= w; }
+    while (k < leg.d - 1e-9) { const w = Math.min(.1, leg.d - k), m = motion(rc, leg, s, r, wx, k, plan, { ...c0, ahead: plan === "follow" ? Math.min(8, c0.ahead) : 999, aheadPace: c0.aheadPace, behind: 20, shout: sh }, tm.recon); if ((o.mode || s.mode) === "safe") m.pace *= .996; e -= m.drain * w; if (e < 25 && dry == null) dry = k; t += m.pace * fade(e, r) * w; k += w; sh -= w; s.surge -= w; }
     return { t, e, left: leg.d - (dry == null ? leg.d : dry) };
   };
   const shakeOdds = (r, q) => clamp(.4 + (r.kick - q.ment) * .007 + (has(r, "cool") ? .2 : 0), .08, .9);
@@ -267,7 +286,7 @@ const Engine = (() => {
       if (tm.km < 5 && s.aiAgg > 1.1) s.plan = "push"; if (s.plan === "even" && a && a.d < 12 && s.aiAgg < -.6) s.plan = "follow";
     }
     const m = motion(rc, leg, s, r, wx, tm.km, s.plan, { ahead: a ? a.d : 999, aheadPace: a ? a.tm.run.pace : 180, behind: b ? b.d : 999, lead: !a, shout: s.shout, pack: tm.leg === 0 && tm.km < rc.breakKm ? ctx.packPace : 0 }, tm.recon);
-    let pace = m.pace; const km = DT / pace; s.E -= m.drain * km; pace *= fade(s.E, r); if (s.trouble) pace *= s.trouble;
+    let pace = m.pace; const km = DT / pace; s.E -= m.drain * km; pace *= fade(s.E, r) * (s.mul || 1) * (1 - (s.mode === "safe" ? Math.max(0, tm.flow || 0) : tm.flow || 0) * .0012) * (s.mode === "safe" ? .996 : 1); if (s.trouble) pace *= s.trouble;
     s.pace = s.pace * .8 + pace * .2; if (tm.km === 0) s.pace = pace;
     const k2 = tm.km + DT / pace;
     if (s.shout > 0) s.shout = Math.max(0, s.shout - (k2 - tm.km)); if (s.surge > 0) s.surge = Math.max(0, s.surge - (k2 - tm.km));
@@ -276,13 +295,14 @@ const Engine = (() => {
     for (let i = Math.floor(p0 * 10 + 1e-6) + 1; i <= Math.floor(p1 * 10 + 1e-6); i++) tm.pass[i] = rc.t + (i / 10 - p0) * pace;
     if (k2 >= leg.d) { finishLeg(rc, tm, rc.t + (leg.d - tm.km) * pace); return "end"; }
     tm.km = k2;
+    if (s.res === null && k2 >= s.turn) { const o = turnOut(rc, tm); if (o && tm.me && !rc.auto) return o; if (o === "bad") react(rc, tm, s.mode === "bet" ? "fight" : "calm"); else if (o === "good" && s.mode === "bet" && moreOdds(r) > .5) react(rc, tm, "more"); }
   };
   const step = rc => {
     const L = legsOf(rc), act = rc.T.filter(x => !x.done && rc.t >= x.startT).map(tm => ({ tm, p: posOf(tm, rc) })).sort((a, b) => b.p - a.p), ahead = new Map(), behind = new Map();
     for (let i = 1; i < act.length; i++) { const d = (act[i - 1].p - act[i].p) * 1000; ahead.set(act[i].tm, { d, tm: act[i - 1].tm }); behind.set(act[i - 1].tm, { d, tm: act[i].tm }); }
     let packPace = 172; if (rc.day === 1 && rc.T.some(x => x.leg === 0 && !x.done)) { const f = rc.T.filter(x => x.leg === 0).map(x => x.run.fp).sort((a, b) => a - b); packPace = f[Math.min(7, f.length - 1)] * 1.004; }
     let ended = null; rc.nb = { ahead, behind };
-    for (const { tm } of act) { const e = stepRunner(rc, tm, { ahead, behind, packPace }); if (e && tm.me) ended = "me"; }
+    for (const { tm } of act) { const e = stepRunner(rc, tm, { ahead, behind, packPace }); if (e && tm.me) ended = e === "end" ? "me" : e; }
     rc.t += DT;
     /* 繰り上げスタート */
     const KU = COURSES[rc.cid].kuri;
@@ -306,6 +326,6 @@ const Engine = (() => {
   const fmt = (s, sec) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = v => String(v).padStart(2, "0"); return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`; };
   const gapFmt = s => { s = Math.round(Math.abs(s)); return s < 60 ? `${s}\u00a0秒` : `${Math.floor(s / 60)}\u00a0分\u00a0${String(s % 60).padStart(2, "0")}\u00a0秒`; };
 
-  return { R, rnd, gauss, pick, clamp, LEGS, COURSES, legsOf, TOTAL, HALF, CATS, elev, grade, landAt, callPoints, WATER, mkName, mkRunner, enrich, has, STATS, SK, GROW, TRAITS, estTime, halfTime, flatPace, mkWeather, tempNow, UNIV, mkTeam, levelBase, autoOrder, rollForm, FORM, PACE, mkRace, startDay, startRunner, posOf, passAt, standings, step, rankLeg, runToEnd, forecast, shake, shakeCost, shakeOdds, fmt, gapFmt, getNid: () => nid, setNid: v => { nid = v; }, DT };
+  return { R, rnd, gauss, pick, clamp, LEGS, COURSES, legsOf, TOTAL, HALF, CATS, elev, grade, landAt, callPoints, WATER, mkName, mkRunner, enrich, has, STATS, SK, GROW, TRAITS, estTime, halfTime, flatPace, mkWeather, tempNow, UNIV, mkTeam, levelBase, autoOrder, STYLE, styleOf, MODE, odds, react, moreOdds, fightOdds, rollForm, FORM, PACE, mkRace, startDay, startRunner, posOf, passAt, standings, step, rankLeg, runToEnd, forecast, shake, shakeCost, shakeOdds, fmt, gapFmt, getNid: () => nid, setNid: v => { nid = v; }, DT };
 })();
 if (typeof module !== "undefined") module.exports = Engine;

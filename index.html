@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="ja" data-kg1="ekiden" data-kg1-shape="sharp" data-kg1-surface="ledger" data-kg1-select="ink" data-kg1-heading="rule" data-kg1-display="gothic" data-kg1-hud="solid" data-kg1-density="cozy" data-kg1-motion="calm">
-<!-- 駅伝監督 v3.2（2026-12-31）
+<!-- 駅伝監督 v4.0（2027-01-01）
   変更履歴
+  v4.0 2027-01-01 監督が戦い方を選べるようにした。年の方針・作戦・区間ごとの走らせ方（堅実・いつもどおり・賭け）、会心と失速、襷の流れ、他校の監督の型。声かけは勝負どころだけに。記録に近いほど縮めにくくした
   v3.2 2026-12-31 歴代記録・卒業生の名鑑・監督の目標 29・卒業生コーチ・新しい出来事 10。重点練習・設備・面談の効き目を直し、優勝を重ねると他校が巻き返すようにした
   v3.1 2026-12-31 自動で 1,000 回以上遊ばせて調整。故障者が多いと進めなくなる不具合、効かない能力値、休むだけで勝てる偏り、コーチの案、難しさ 3 段階を直した
   v3.0 2026-12-30 能力値を 13 種類＋やる気・成長型・特性に。10 日ごとの練習 16 種、設備、面談、目標と主将。春の対校戦 3 種目と秋の駅伝 2 つ、選考会、記録会。レース中の「後ろにつく」「揺さぶる」と突然の出来事。陸上競技場と秋の景色
@@ -571,6 +572,10 @@ svg.ic { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1
 @media (max-width:919px) { #ask .cs { grid-template-columns:1fr 1fr; } #ask .qt { display:none; } .talks { grid-template-columns:1fr 1fr; } #rail button { font-size:12px; padding:0; min-width:0; } }
 .alum, .goal { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 10px; align-items:baseline; padding:9px 0; border-top:1px solid var(--line); font-size:14px; } .alum { grid-template-columns:auto auto 1fr; } .alum .kg1-num { text-align:right; } .alum p, .goal p { grid-column:1/-1; color:var(--muted); } .alum .tr { margin-left:0; } .goal.done b { color:var(--good); }
 .hint + .goal, .hint + .alum { margin-top:8px; }
+#sh .kg1-seg { flex:none; } #mds .up, #mds .dn { display:inline; } #mds .up { color:var(--good); } #mds .dn { color:var(--bad); }
+@media (min-width:920px) { #mds { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; } }
+#sh .kg1-h + .sec { margin-top:8px; } #sh .sec + .hint { margin-top:2px; }
+body:has(#ov:not([hidden])) .kg1-toast { bottom:auto; top:calc(12px + env(safe-area-inset-top, 0px)); }
 
 </style>
 </head>
@@ -4697,6 +4702,9 @@ const Engine = (() => {
     ["武蔵台大", "#254f43", "#ffffff", "#c9e265", 21], ["鹿島灘大", "#0a4a7a", "#ffcf5a", "#ffcf5a", 22], ["大宮北大", "#d85a7f", "#ffffff", "#ffffff", 23], ["神田橋大", "#5a5f69", "#ffffff", "#ff7a3a", 24], ["日輪大", "#e2572b", "#ffffff", "#ffe9a0", 25],
   ];
   const levelBase = i => 1688 + Math.min(i, 10) * 4.4 + Math.max(0, i - 10) * 2.6;                        // 順に層が薄くなる
+  /* 他校の監督の型。走らせ方（堅実・賭け）と、力を置く区間が違う */
+  const STYLE = { safe: { name: "堅実", mode: [.65, .35, 0], pri: null }, bold: { name: "攻め", mode: [0, .5, .5], pri: null }, out: { name: "往路重視", mode: [.1, .65, .25], pri: [5, 2, 1, 3, 4, 6, 9, 7, 8, 10] }, back: { name: "復路重視", mode: [.3, .6, .1], pri: [5, 6, 9, 7, 2, 8, 10, 3, 4, 1] }, hill: { name: "山重視", mode: [.2, .6, .2], pri: [5, 6, 2, 9, 4, 1, 3, 7, 10, 8] }, even: { name: "バランス", mode: [.15, .7, .15], pri: null } };
+  const styleOf = t => STYLE[t.style] ? t.style : ["even", "bold", "back", "out", "safe", "hill"][t.id % 6];
   const mkTeam = (u, i, used) => {
     const t = { id: i, name: u[0], c1: u[1], c2: u[2], sash: u[3], lv: levelBase(i) + gauss() * 5, roster: [] };
     for (let k = 0; k < 14; k++) { const gr = 1 + k % 4; t.roster.push(mkRunner(t.lv + (2.5 - gr) * 7 + k * 1.6 - 9, 13, gr, used)); }
@@ -4704,8 +4712,8 @@ const Engine = (() => {
   };
 
   /* ---------- 区間配置 ---------- */
-  const autoOrder = (roster, useForm, cid) => {
-    const C = COURSES[cid || "hakone"], L = C.legs, pool = roster.filter(r => !r.inj), out = Array(L.length).fill(null), pri = C.id === "hakone" ? [5, 2, 6, 1, 3, 4, 9, 7, 10, 8] : L.map(l => l.n).sort((a, b) => (L[b - 1].tag === 1) - (L[a - 1].tag === 1) || L[b - 1].d - L[a - 1].d);
+  const autoOrder = (roster, useForm, cid, style) => {
+    const C = COURSES[cid || "hakone"], L = C.legs, pool = roster.filter(r => !r.inj), out = Array(L.length).fill(null), pri = C.id === "hakone" ? (STYLE[style] || STYLE.even).pri || [5, 2, 6, 1, 3, 4, 9, 7, 10, 8] : L.map(l => l.n).sort((a, b) => (L[b - 1].tag === 1) - (L[a - 1].tag === 1) || L[b - 1].d - L[a - 1].d);
     for (const n of pri) {
       const leg = L[n - 1]; let best = null, bs = 1e9;
       for (const r of pool) { let s = estTime(r, leg, null, useForm); if (C.id === "hakone" && (n === 5 || n === 6)) s -= .55 * flatPace(r, leg.d, leg.kf) * leg.d; if (n === 1) s -= (r.pack - 50) * .06; if (n === L.length) s -= (r.kick - 50) * .08; if (s < bs) { bs = s; best = r; } }
@@ -4723,7 +4731,7 @@ const Engine = (() => {
   const DT = 2, legsOf = rc => COURSES[rc.cid].legs, baseOf = rc => rc.cid === "hakone" && rc.day === 2 ? HALF : 0;
   const mkRace = (teams, meId, wx1, wx2, diff, cid) => {
     const C = COURSES[cid || "hakone"], L = C.legs, N = Math.round(L[L.length - 1].end * 10) + 1;
-    const T = teams.map(t => ({ id: t.id, name: t.name, c1: t.c1, c2: t.c2, sash: C.ind ? null : t.sash, order: t.order.slice(), rs: Object.fromEntries(t.roster.map(r => [r.id, r])), bond: t.bond == null ? 50 : t.bond, recon: t.recon || 0, e0: t.e0 || 0,
+    const T = teams.map(t => ({ id: t.id, name: t.name, c1: t.c1, c2: t.c2, sash: C.ind ? null : t.sash, order: t.order.slice(), rs: Object.fromEntries(t.roster.map(r => [r.id, r])), bond: t.bond == null ? 50 : t.bond, recon: t.recon || 0, e0: t.e0 || 0, style: styleOf(t), mode: t.mode || null, pol: t.pol || null, flow: 0,
       legT: [], legRank: [], off: 0, startT: 0, leg: 0, km: 0, run: null, done: false, dnfSash: [], pass: new Array(N).fill(null), out: null, me: t.id === meId, rname: t.rname, mate: t.mate }));
     return { cid: C.id, T, meId, wx: [wx1, wx2 || wx1], diff, t: 0, day: 1, legWin: Array(L.length).fill(null), events: [], breakKm: L[0].d * (.7 + rnd() * .17), day1Lead: 0, finished: false, kuri: [] };
   };
@@ -4731,8 +4739,22 @@ const Engine = (() => {
     const L = legsOf(rc), r = tm.rs[tm.order[legI]], leg = L[legI];
     tm.leg = legI; tm.km = 0; tm.startT = t;
     tm.run = { id: r.id, E: 100 - Math.max(0, r.fat - 25) * .25 + r.form * 1.5 + (tm.bond - 50) * .08 + (tm.e0 || 0), plan: "even", fp: flatPace(r, leg.d, leg.kf) * formMul(r.form) * (1 + Math.max(0, r.fat - 30) * .0006) * (1 + gauss() * .0035), shout: 0, pace: 180, trouble: 0, aiAgg: gauss(), hold: 0, surge: 0, dr: 1 };
+    const s = tm.run, u = rnd(), q = STYLE[tm.style].mode; s.turn = leg.d * (.3 + rnd() * .26); s.res = null; s.mul = 1; s.mode = tm.mode || (u < q[0] ? "safe" : u < q[0] + q[1] ? "norm" : "bet");
+    /* 区間記録に近づくほど、縮めるのは難しい */
+    s.est = forecast(rc, tm, "even").t; const T0 = leg.rec * 1.024, T1 = leg.rec * 1.012, up = Math.max(0, r.pack + r.solo + r.guts + r.kick - 220) * .00011 * leg.rec, x = s.est - up; if (x < T0) { const e = (x > T1 ? T0 - (T0 - x) * .55 : T0 - (T0 - T1) * .55 - (T1 - x) * .06) + up; s.fp *= e / s.est; s.est = e; }
     const i = Math.round(leg.start * 10); tm.pass[i] = tm.pass[i] ?? t;
   };
+  /* 会心の走りと失速の見込み。走らせ方・当日の調子・平常心・粘り・襷の流れ・年の方針で決まる */
+  const MODE = { safe: { name: "堅実に走らせる", g: .3, b: .28, ag: 0, ab: 0 }, norm: { name: "いつもどおり", g: 1, b: 1, ag: 0, ab: 0 }, bet: { name: "賭けに出る", g: 1, b: 1, ag: .22, ab: .18 } };
+  const odds = (tm, mode) => {
+    const s = tm.run, r = tm.rs[s.id], M = MODE[mode || s.mode] || MODE.norm, P = tm.pol || {}, F = (tm.flow || 0) * (P.f || 1);
+    return { good: clamp((.12 + r.form * .035 + (r.ment - 55) * .001 + F * .032 + (P.g || 0)) * M.g + M.ag * (1 + (r.ment - 55) * .006), .01, .75), bad: clamp((.11 - r.form * .035 - ((r.guts + r.ment) / 2 - 55) * .0012 - F * .028 + (P.b || 0)) * M.b + M.ab * (1 - (r.guts - 55) * .006), .01, .7) };
+  };
+  /* 会心・失速が表に出る。返り値は "good" | "bad" | "" */
+  const turnOut = (rc, tm) => { const s = tm.run, r = tm.rs[s.id], leg = legsOf(rc)[tm.leg], o = odds(tm), u = rnd(), hill = leg.tag === 2 ? 1.5 : 1; s.res = u < o.good ? "good" : u > 1 - o.bad ? "bad" : ""; if (s.res === "good") s.mul = 1 - (.017 + rnd() * .013 + (rnd() < .1 ? .014 : 0)) * hill * (s.est < leg.rec * 1.018 ? .72 : 1); if (s.res === "bad") s.mul = 1 + .02 + rnd() * .024 + (rnd() < .1 ? .03 : 0); return s.res; };
+  /* 会心のとき：go そのまま / more さらに攻める。失速のとき：calm 立て直す / fight 粘らせる */
+  const moreOdds = r => clamp(.52 + (r.ment + r.kick - 110) * .003, .15, .85), fightOdds = r => clamp(.38 + (r.guts - 50) * .006, .1, .85);
+  const react = (rc, tm, k) => { const s = tm.run, r = tm.rs[s.id]; if (k === "more") { if (rnd() < moreOdds(r)) { s.mul -= .013; return true; } s.mul = Math.min(1, s.mul + .016); s.E -= 4; return false; } if (k === "calm") { s.hold += 16; s.mul = 1 + (s.mul - 1) * .35; return true; } if (k === "fight") { if (rnd() < fightOdds(r)) { s.mul = 1.001; return true; } s.E -= 6; return false; } return true; };
   const startDay = (rc, day) => {
     rc.day = day; rc.t = 0;
     if (day === 1) rc.T.forEach(tm => startRunner(rc, tm, 0, 0));
@@ -4757,9 +4779,11 @@ const Engine = (() => {
     const r = tm.rs[tm.order[legI]], w = rc.legWin[legI];
     if (!w || lt < w.t) rc.legWin[legI] = { t: lt, name: r.name, team: tm.name, teamId: tm.id, rid: r.id };
     if (legI === L.length - 1) { tm.total = rc.day1Lead + tEnd + tm.off; tm.done = true; tm.fin = tEnd; tm.km = leg.d; return; }
-    if (C.days.length > 1 && legI === C.days[0] - 1) { tm.out = tEnd + tm.off; tm.done = true; tm.fin = tEnd; tm.km = leg.d; return; }
-    startRunner(rc, tm, legI + 1, tEnd);
+    if (C.days.length > 1 && legI === C.days[0] - 1) { pass2(tm, lt); tm.flow *= .4; tm.out = tEnd + tm.off; tm.done = true; tm.fin = tEnd; tm.km = leg.d; return; }
+    pass2(tm, lt); startRunner(rc, tm, legI + 1, tEnd);
   };
+  /* 流れ：前の走者の出来が次の走者に伝わる（−2〜＋2） */
+  const pass2 = (tm, lt) => { const s = tm.run; if (s.mode === "safe") tm.flow = Math.max(0, tm.flow || 0); tm.flow = clamp((tm.flow || 0) * .5 + (s.res === "good" ? .8 : s.res === "bad" ? -.8 : 0) + (s.est ? clamp((s.est - lt) / 50, -1, 1) * .6 : 0), -2, 2); };
   /* いまの速さ（秒/km）と、1 km あたりの体力の減り。レースの計算と見込みの両方で使う
      c: {ahead: 前との距離 m, aheadPace, behind: 後ろとの距離 m, lead, shout, pack: 1 区の集団の速さ} */
   const motion = (rc, leg, s, r, wx, km, plan, c, recon) => {
@@ -4785,7 +4809,7 @@ const Engine = (() => {
   /* 見込み：いまの指示を区間の終わりまで続けた場合 */
   const forecast = (rc, tm, plan, o = {}) => {
     const leg = legsOf(rc)[tm.leg], s = { ...tm.run, surge: o.shake ? 1 : tm.run.surge }, r = tm.rs[s.id], wx = rc.wx[rc.day - 1], c0 = o.ctx || { ahead: 999, behind: 999 }; let k = tm.km, e = s.E - (o.shake ? shakeCost(r) : 0), t = Math.max(0, rc.t - tm.startT), dry = null, sh = o.shout ? 3 : s.shout;
-    while (k < leg.d - 1e-9) { const w = Math.min(.1, leg.d - k), m = motion(rc, leg, s, r, wx, k, plan, { ...c0, ahead: plan === "follow" ? Math.min(8, c0.ahead) : 999, aheadPace: c0.aheadPace, behind: 20, shout: sh }, tm.recon); e -= m.drain * w; if (e < 25 && dry == null) dry = k; t += m.pace * fade(e, r) * w; k += w; sh -= w; s.surge -= w; }
+    while (k < leg.d - 1e-9) { const w = Math.min(.1, leg.d - k), m = motion(rc, leg, s, r, wx, k, plan, { ...c0, ahead: plan === "follow" ? Math.min(8, c0.ahead) : 999, aheadPace: c0.aheadPace, behind: 20, shout: sh }, tm.recon); if ((o.mode || s.mode) === "safe") m.pace *= .996; e -= m.drain * w; if (e < 25 && dry == null) dry = k; t += m.pace * fade(e, r) * w; k += w; sh -= w; s.surge -= w; }
     return { t, e, left: leg.d - (dry == null ? leg.d : dry) };
   };
   const shakeOdds = (r, q) => clamp(.4 + (r.kick - q.ment) * .007 + (has(r, "cool") ? .2 : 0), .08, .9);
@@ -4805,7 +4829,7 @@ const Engine = (() => {
       if (tm.km < 5 && s.aiAgg > 1.1) s.plan = "push"; if (s.plan === "even" && a && a.d < 12 && s.aiAgg < -.6) s.plan = "follow";
     }
     const m = motion(rc, leg, s, r, wx, tm.km, s.plan, { ahead: a ? a.d : 999, aheadPace: a ? a.tm.run.pace : 180, behind: b ? b.d : 999, lead: !a, shout: s.shout, pack: tm.leg === 0 && tm.km < rc.breakKm ? ctx.packPace : 0 }, tm.recon);
-    let pace = m.pace; const km = DT / pace; s.E -= m.drain * km; pace *= fade(s.E, r); if (s.trouble) pace *= s.trouble;
+    let pace = m.pace; const km = DT / pace; s.E -= m.drain * km; pace *= fade(s.E, r) * (s.mul || 1) * (1 - (s.mode === "safe" ? Math.max(0, tm.flow || 0) : tm.flow || 0) * .0012) * (s.mode === "safe" ? .996 : 1); if (s.trouble) pace *= s.trouble;
     s.pace = s.pace * .8 + pace * .2; if (tm.km === 0) s.pace = pace;
     const k2 = tm.km + DT / pace;
     if (s.shout > 0) s.shout = Math.max(0, s.shout - (k2 - tm.km)); if (s.surge > 0) s.surge = Math.max(0, s.surge - (k2 - tm.km));
@@ -4814,13 +4838,14 @@ const Engine = (() => {
     for (let i = Math.floor(p0 * 10 + 1e-6) + 1; i <= Math.floor(p1 * 10 + 1e-6); i++) tm.pass[i] = rc.t + (i / 10 - p0) * pace;
     if (k2 >= leg.d) { finishLeg(rc, tm, rc.t + (leg.d - tm.km) * pace); return "end"; }
     tm.km = k2;
+    if (s.res === null && k2 >= s.turn) { const o = turnOut(rc, tm); if (o && tm.me && !rc.auto) return o; if (o === "bad") react(rc, tm, s.mode === "bet" ? "fight" : "calm"); else if (o === "good" && s.mode === "bet" && moreOdds(r) > .5) react(rc, tm, "more"); }
   };
   const step = rc => {
     const L = legsOf(rc), act = rc.T.filter(x => !x.done && rc.t >= x.startT).map(tm => ({ tm, p: posOf(tm, rc) })).sort((a, b) => b.p - a.p), ahead = new Map(), behind = new Map();
     for (let i = 1; i < act.length; i++) { const d = (act[i - 1].p - act[i].p) * 1000; ahead.set(act[i].tm, { d, tm: act[i - 1].tm }); behind.set(act[i - 1].tm, { d, tm: act[i].tm }); }
     let packPace = 172; if (rc.day === 1 && rc.T.some(x => x.leg === 0 && !x.done)) { const f = rc.T.filter(x => x.leg === 0).map(x => x.run.fp).sort((a, b) => a - b); packPace = f[Math.min(7, f.length - 1)] * 1.004; }
     let ended = null; rc.nb = { ahead, behind };
-    for (const { tm } of act) { const e = stepRunner(rc, tm, { ahead, behind, packPace }); if (e && tm.me) ended = "me"; }
+    for (const { tm } of act) { const e = stepRunner(rc, tm, { ahead, behind, packPace }); if (e && tm.me) ended = e === "end" ? "me" : e; }
     rc.t += DT;
     /* 繰り上げスタート */
     const KU = COURSES[rc.cid].kuri;
@@ -4844,7 +4869,7 @@ const Engine = (() => {
   const fmt = (s, sec) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = v => String(v).padStart(2, "0"); return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`; };
   const gapFmt = s => { s = Math.round(Math.abs(s)); return s < 60 ? `${s}\u00a0秒` : `${Math.floor(s / 60)}\u00a0分\u00a0${String(s % 60).padStart(2, "0")}\u00a0秒`; };
 
-  return { R, rnd, gauss, pick, clamp, LEGS, COURSES, legsOf, TOTAL, HALF, CATS, elev, grade, landAt, callPoints, WATER, mkName, mkRunner, enrich, has, STATS, SK, GROW, TRAITS, estTime, halfTime, flatPace, mkWeather, tempNow, UNIV, mkTeam, levelBase, autoOrder, rollForm, FORM, PACE, mkRace, startDay, startRunner, posOf, passAt, standings, step, rankLeg, runToEnd, forecast, shake, shakeCost, shakeOdds, fmt, gapFmt, getNid: () => nid, setNid: v => { nid = v; }, DT };
+  return { R, rnd, gauss, pick, clamp, LEGS, COURSES, legsOf, TOTAL, HALF, CATS, elev, grade, landAt, callPoints, WATER, mkName, mkRunner, enrich, has, STATS, SK, GROW, TRAITS, estTime, halfTime, flatPace, mkWeather, tempNow, UNIV, mkTeam, levelBase, autoOrder, STYLE, styleOf, MODE, odds, react, moreOdds, fightOdds, rollForm, FORM, PACE, mkRace, startDay, startRunner, posOf, passAt, standings, step, rankLeg, runToEnd, forecast, shake, shakeCost, shakeOdds, fmt, gapFmt, getNid: () => nid, setNid: v => { nid = v; }, DT };
 })();
 if (typeof module !== "undefined") module.exports = Engine;
 
@@ -5416,7 +5441,7 @@ const Scene = (() => {
   const set = (el, h) => { el.innerHTML = T(h); };
   const KEY = "ekiden-kantoku", VER = 2;
   let S = null, rc = null, mode = "start", win = "", playing = false, spd = 80, last = 0, asked = null, anim = null, still = {}, tickT = [], uiT = 0, prevRank = 0, shoutOn = false, lookDx = new Map();
-  const opt = { sfx: false, mode: "auto", reduce: false, gfx: "auto", cam: "auto" };
+  const opt = { sfx: false, mode: "auto", reduce: false, gfx: "auto", cam: "auto", call: "key" };
   const reduced = () => opt.reduce || KG1.reducedMotion();
 
   const IC = {
@@ -5432,7 +5457,7 @@ const Scene = (() => {
   /* 版 1 の記録に、増えた能力値と部費・設備・大会の情報を足して引き継ぐ */
   const migrate = o => { E.R.s = o.rng || 1; [o.me, ...o.teams].forEach(t => t.roster.forEach(E.enrich)); (o.cand || []).forEach(E.enrich); o.me.roster.forEach(r => r.hist.reverse()); Object.assign(o, { money: 400, fac: {}, bond: 55, plan: ["dist", "tempo", "jog"], ia: 1, ib: 1, goal: o.seeds.includes(99) ? 1 : 0, cap: null, talk: 2, cup: {}, iseSeeds: o.seeds.slice(0, 8), iseIn: false, recon: 0, cid: "hakone", lastEv: [], ver: 2 }); if (o.race) { o.race.cid = "hakone"; o.race.T.forEach(t => { t.bond = 50; t.recon = 0; if (t.run) Object.assign(t.run, { hold: 0, surge: 0 }); }); } o.rng = E.R.s; return o; };
   const load = () => { try { let o = JSON.parse(localStorage.getItem(KEY)); if (!o || !o.me || !Array.isArray(o.me.roster) || !Array.isArray(o.teams)) return null; if (o.ver === 1) o = migrate(o); return o.ver === VER ? fill(o) : null; } catch (e) { return null; } };
-  const fill = o => { o.rec = o.rec || {}; o.own = o.own || {}; o.alum = o.alum || []; o.ach = o.ach || {}; o.prz = o.prz || 0; return o; };
+  const fill = o => { o.rec = o.rec || {}; o.own = o.own || {}; o.alum = o.alum || []; o.ach = o.ach || {}; o.prz = o.prz || 0; o.mode = o.mode || "norm"; o.style = o.style || "even"; if (o.race) o.race.T.forEach(t => { t.style = t.style || E.styleOf(t); t.flow = t.flow || 0; }); return o; };
   const saveOpt = () => { try { localStorage.setItem(KEY + "-opt", JSON.stringify(opt)); } catch (e) {} };
   const loadOpt = () => { try { Object.assign(opt, JSON.parse(localStorage.getItem(KEY + "-opt")) || {}); } catch (e) {} KG1.setMode(opt.mode, KEY + "-mode"); KG1.sfx(!!opt.sfx); Scene.setMode(opt.gfx === "2d" ? "2d" : opt.gfx); Scene.setCam(opt.cam); Scene.onNote = w => { KG1.toast(w === "lost" ? "3D が止まったので、軽い絵に切り替えた" : "動きが重いので、軽い絵に切り替えた。設定で 3D に戻せる"); opt.gfx = "2d"; frameCam(); }; };
   const relink = () => { const m = new Map(allTeams().map(t => [t.id, t])); rc.T.forEach(t => { t.rs = Object.fromEntries(m.get(t.id).roster.map(r => [r.id, r])); }); };
@@ -5644,14 +5669,17 @@ const Scene = (() => {
       () => `<div class="kg1-h">監督の目標 <span class="aside">${Object.keys(S.ach).length} / ${ACH.length}</span></div><p class="hint sec">果たすと部費が届き、評判が 2 上がる。</p>${ACH.map(([k, n, t, m]) => `<div class="goal ${S.ach[k] ? "done" : ""}"><b>${S.ach[k] ? "✓ " : ""}${n}</b><span class="kg1-num">${S.ach[k] ? `${S.ach[k]} 年目` : yen(m)}</span><p>${t}</p></div>`).join("")}`];
     set(b, seg + V[logTab]()); KG1.seg($("#lt"), i => { logTab = i; drawWin(); }); if ($("#lc")) KG1.seg($("#lc"), (i, x) => { cupC = x.dataset.k; drawWin(); });
   };
+  const callSeg = () => `<div class="kg1-h">レース中の声かけ</div><div class="kg1-seg is-wide sec" id="gc" aria-label="声かけ">${[["key", "勝負どころだけ"], ["all", "すべての地点"]].map(([k, n]) => `<button data-k="${k}" aria-pressed="${(opt.call || "key") === k}">${n}</button>`).join("")}</div><p class="hint sec">「勝負どころだけ」は、前に手が届くとき、後ろが迫るとき、最後まで持ちそうにないときに聞く。</p>`;
   const wGear = b => {
     set(b, `<div class="kg1-h">画面</div><div class="kg1-seg is-wide sec" id="gm" aria-label="明るさ">${[["auto", "自動"], ["light", "明るい"], ["dark", "暗い"]].map(([k, n]) => `<button data-k="${k}" aria-pressed="${opt.mode === k}">${n}</button>`).join("")}</div>
       <div class="sec" style="display:flex;gap:8px;flex-wrap:wrap"><button class="kg1-btn toggle" id="gs" aria-pressed="${opt.sfx}">効果音を鳴らす</button><button class="kg1-btn toggle" id="gr" aria-pressed="${opt.reduce}">動きを減らす</button></div>
       <div class="kg1-h">場面の絵</div><div class="kg1-seg is-wide sec" id="gg" aria-label="場面の絵">${[["auto", "自動"], ["3d", "3D"], ["2d", "軽い絵"]].map(([k, n]) => `<button data-k="${k}" aria-pressed="${opt.gfx === k}">${n}</button>`).join("")}</div><p class="hint sec">${Scene.failed ? "この端末では 3D を表示できないため、軽い絵で動いている。" : "「自動」は 3D で描き、動きが重いときだけ軽い絵に切り替える。"}</p>
+      ${callSeg()}
       <div class="kg1-h">力の意味</div>${E.SK.map(k => `<p style="font-size:14px"><b>${E.STATS[k][0]}</b>　${E.STATS[k][1]}</p>`).join("")}
       <div class="kg1-h">出典・前提</div><p class="sec">神在月駅伝と伊勢路大学駅伝の区間距離・区間記録は、実在の秋の 2 つの大学駅伝の公表値（2026 年の大会まで）に合わせた。大会の名前と出場の決まりは簡単にしてある。</p><p class="sec">区間の距離・区間記録（2026 年 9 月時点）・繰り上げスタートの時間・当日変更の人数は、実際の東京〜箱根の往復駅伝の公表値や報道に合わせた。声をかけられる地点は、報道にある 5・10・15 km、残り 3 km・残り 1 km を使っている。</p><p class="sec">標高は地形のおおよその形。選手のタイムは 10000 m の力を距離に応じて延ばし、坂・風・気温・疲れで変わる簡単な式で計算し、はじめの年に優勝 10 時間 40 分前後・10 位 10 時間 55 分前後になるように合わせた。年を重ねると他校も強くなり、実際より速いタイムが出ることがある。大学・選手・大会はすべて架空で、実在の団体や人物とは関係ない。</p>
-      <div class="kg1-h">保存</div><p class="sec">月が進むときと、本大会で襷を渡すときに、このブラウザへ自動で保存する。月の途中や秋の駅伝の途中で閉じると、その月の初めからになる。</p><div class="sec"><button class="kg1-btn" id="gt">題名の画面に戻る</button></div><p class="hint sec">駅伝監督 v3.2</p>`);
+      <div class="kg1-h">保存</div><p class="sec">月が進むときと、本大会で襷を渡すときに、このブラウザへ自動で保存する。月の途中や秋の駅伝の途中で閉じると、その月の初めからになる。</p><div class="sec"><button class="kg1-btn" id="gt">題名の画面に戻る</button></div><p class="hint sec">駅伝監督 v4.0</p>`);
     KG1.seg($("#gm"), (i, x) => { opt.mode = x.dataset.k; KG1.setMode(opt.mode, KEY + "-mode"); saveOpt(); drawProf(); }); $("#gs").onclick = () => { opt.sfx = !opt.sfx; KG1.sfx(opt.sfx); KG1.sfx("ok"); saveOpt(); drawWin(); }; $("#gr").onclick = () => { opt.reduce = !opt.reduce; saveOpt(); drawWin(); };
+    KG1.seg($("#gc"), (i, x) => { opt.call = x.dataset.k; saveOpt(); });
     KG1.seg($("#gg"), (i, x) => { opt.gfx = x.dataset.k; Scene.setMode(opt.gfx); saveOpt(); frameCam(); });
     $("#gt").onclick = () => { playing = false; const back = () => { if (mode === "season") save(); asked = null; hand = null; rc = null; S = null; startScreen(); }; mode === "race" ? confirmSheet("題名の画面に戻るか", "この区間の走りは、襷を受けた時点からやり直しになる。", "題名の画面に戻る", back) : back(); };
   };
@@ -5671,25 +5699,25 @@ const Scene = (() => {
   const focAdd = (r, g, k) => !r.foc || k === "rest" ? 0 : (k === "jog" ? .35 : 1) * (r.foc === g ? g === "spd" ? .62 : 1.6 : g === "spd" ? .2 : 0);
   const planKey = () => S.plan.filter(k => k !== "rest" && k !== "jog").sort().join(), stale = () => !!planKey() && S.prevPlan === planKey();
   const trainOne = (r, isA) => {
-    const boost = (S.boost || 1) * (stale() ? .85 : 1) * [1.3, 1.07, .95][S.diff], cap = S.cap || {}, F = facLv; r.fat = clamp(r.fat - (r.fat * .18 + 1 + 4 * r.rec / 100) - 1.5 * F("meal"), 5, 98);
+    const boost = (S.boost || 1) * (stale() ? .85 : 1) * (S.pol === "build" ? 1.08 : S.pol === "gamble" ? .97 : 1) * [1.28, .98, .9][S.diff], cap = S.cap || {}, F = facLv; r.fat = clamp(r.fat - (r.fat * .18 + 1 + 4 * r.rec / 100) - 1.5 * F("meal"), 5, 98);
     if (r.inj) { r.inj = Math.max(0, r.inj - 1 - (rnd() < .25 * F("clinic") ? 1 : 0)); tire(r, -16); if (!r.inj) log(`${r.name}が故障から練習に戻った。`, "is-good"); return; }
     let hurt = false; S.plan.forEach((k, i) => {
       const m = MENU[k], it = INT[k === "rest" || k === "jog" ? 1 : isA ? S.ia : S.ib], d = dim(i) / 3, e = (r.fat > 60 ? .55 : r.fat > 48 ? .82 : 1) * r.pot * it[1] * boost * E.GROW[r.grow][1][r.gr] * (.7 + r.mot * .1) * (r.hype ? 1.5 : 1) * (E.has(r, "mushi") ? 1.1 : 1) * (cap.k === "back" ? 1.04 : cap.k === "care" && r.gr <= 2 ? 1.1 : 1) * d;
       for (const g in GAIN) { const a = (m[g] || 0) + focAdd(r, g, k); if (!a) continue; let fm = g === "sta" ? 1 + .15 * F("alt") : ["up", "dn", "guts", "solo", "tough"].includes(g) ? 1 + .2 * F("xc") : ["spd", "kick"].includes(g) ? 1 + .06 * F("lab") : 1; if (S.staff && S.staff.k === g) fm *= 1.25; if (g === "spd") r.spd -= a * GAIN.spd * e * fm * clamp((r.spd - 1630) / 90, .04, 1.35); else r[g] = clamp(r[g] + a * GAIN[g] * e * fm * (1 - r[g] / 125), 0, 98); }
       r.fat = clamp(r.fat + (m.fat > 0 ? m.fat * 1.22 * it[2] * (1.18 - r.sta / 280) * (E.has(r, "mushi") ? 1.12 : 1) : m.fat) / 3 + (r.foc ? 1.7 : 0) + gauss() * 1.4, 5, 98); if (m.mot && rnd() < .5) mot(r, 1);
-      if (S.diff && m.fat > 0 && !hurt && rnd() < Math.pow(Math.max(0, r.fat - 18) / 100, 1.8) * (S.diff === 2 ? .2 : .13) * it[2] * (1.6 - 1.2 * r.tough / 100) * (1 - .2 * F("clinic")) * (E.has(r, "tetsu") ? .5 : 1)) hurt = true;
+      if (S.diff && m.fat > 0 && !hurt && rnd() < Math.pow(Math.max(0, r.fat - 18) / 100, 1.8) * (S.diff === 2 ? .2 : .13) * (S.pol === "build" ? .7 : 1) * it[2] * (1.6 - 1.2 * r.tough / 100) * (1 - .2 * F("clinic")) * (E.has(r, "tetsu") ? .5 : 1)) hurt = true;
     });
     const ft = FOCT[r.foc]; if (ft && r[r.foc] >= 80 && r.tr.length < 2 && !E.has(r, ft)) { r.tr.push(ft); log(`${r.name}の${NM(r.foc)}が 80 に届き、特性「${E.TRAITS[ft][0]}」が付いた。`, "is-good"); }
     r.hype = 0; if (hurt) { r.inj = 1 + (rnd() < .35 ? 1 : 0) + (r.fat > 70 ? 1 : 0); r.foc = ""; mot(r, -1); log(`${r.name}が${pick(["すね", "足底", "膝", "アキレス腱", "腰"])}を痛めた。復帰まで ${r.inj} か月。`, "is-bad"); S.newInj.push(r); }
     else if (r.mot > 3 && rnd() < .27 - .06 * F("dorm")) r.mot--; else if (r.mot < 3 && rnd() < .3 + .1 * F("dorm")) r.mot++;
   };
   const nextMonth = () => {
-    if (anim) return; if (S.month === 13) { if (!S.inRace) return watchRace(); return needMen(10, () => { S.cid = "hakone"; const o = S.order; S.order = o && o.length === 10 && o.every(id => { const r = byId(id); return r && !r.inj; }) ? o : E.autoOrder(roster()); S.phase = ""; orderScreen(0); }); }
+    if (anim) return; if (S.month === 13) { if (!S.inRace) return watchRace(); return needMen(10, () => { S.cid = "hakone"; const o = S.order; S.order = o && o.length === 10 && o.every(id => { const r = byId(id); return r && !r.inj; }) ? o : E.autoOrder(roster(), false, "hakone", S.style); S.phase = ""; orderScreen(0); }); }
     KG1.sfx("ok"); $("#next").disabled = true; win = innerWidth >= 920 ? win : ""; $("#win").hidden = !win; anim = { t: 0 }; S.busy = false; save(); S.busy = true;
     const go = () => { anim = null; doMonth(); }; reduced() ? go() : setTimeout(go, 1500);
   };
   const doMonth = () => {
-    const A = new Set(topN(10).map(r => r.id)), before = new Map(roster().map(r => [r.id, { ...r }])), a0 = avg10(me()); S.newInj = []; all(r => trainOne(r, A.has(r.id))); S.prevPlan = planKey(); S.boost = 1; S.money = Math.max(0, S.money + income() - upkeep()); bond(S.plan.filter(k => MENU[k].bond).length * 2 + facLv("dorm") + (S.cap && S.cap.k === "voice" ? 1 : 0) + roster().filter(r => E.has(r, "mood")).length * .7 - 1.2);
+    const A = new Set(topN(10).map(r => r.id)), before = new Map(roster().map(r => [r.id, { ...r }])), a0 = avg10(me()); S.newInj = []; all(r => trainOne(r, A.has(r.id))); S.prevPlan = planKey(); S.boost = 1; S.money = Math.max(0, S.money + income() - upkeep()); if (S.pol === "flow") bond(1); bond(S.plan.filter(k => MENU[k].bond).length * 2 + facLv("dorm") + (S.cap && S.cap.k === "voice" ? 1 : 0) + roster().filter(r => E.has(r, "mood")).length * .7 - 1.2);
     /* 他校も練習で伸びる。層の厚い大学ほど育てるのがうまい */
     S.teams.forEach(t => { const g = clamp(1 + (1735 - t.lv) / 75, .85, 1.5) * [.8, 1, 1.12][S.diff] * (1 + .09 * (S.heat || 0) * [1, 1, 1.1][S.diff]); t.roster.forEach(r => { r.spd -= rnd() * 1.1 * g; for (const [k, v] of [["sta", 1.4], ["guts", 1.2], ["up", .9], ["dn", .8], ["kick", 1.2], ["pack", 1], ["solo", 1], ["ment", 1.1], ["hot", .5], ["cld", .5]]) r[k] = clamp(r[k] + rnd() * v * g * (1.3 - r[k] / 125), 0, 95); }); });
     const gain = r => { const o = before.get(r.id), k = E.SK.slice().sort((a, b) => (r[b] - o[b]) - (r[a] - o[a]))[0]; return { r, d: o.spd - r.spd, k, v: r[k] - o[k] }; }, up = roster().map(gain).sort((a, b) => b.d * 1.4 + b.v - a.d * 1.4 - a.v).slice(0, 4), mm = S.month, inj = S.newInj.slice(), a1 = avg10(me()), f = roster().reduce((q, r) => q + r.fat, 0) / roster().length;
@@ -5821,8 +5849,9 @@ const Scene = (() => {
     const f = r => day ? `<span class="${r.form > 0 ? "up" : r.form < 0 ? "dn" : ""}">${r.form > 0 ? "▲ " : r.form < 0 ? "▼ " : ""}${E.FORM[r.form]}</span>` : `疲れ ${Math.round(r.fat)}`;
     let sum = 0; const row = i => { const l = LL[i], r = byId(o[i]); const t = r ? E.estTime(r, l, wx, !!day) : 0; sum += t; return `<button class="legrow ${r ? "" : "empty"}" data-l="${i}" ${day && left <= 0 ? "disabled" : ""}><span class="no ${l.tag === 2 ? "c2" : ""}">${l.n}</span><span class="l1">${l.from} → ${l.to}・${l.d} km・${l.kind}</span><span class="tm">${r ? fmt(t) : "—"}</span><span class="l2">${r ? esc(r.name) + `<small>${r.gr} 年・${fmt(r.spd)}</small>${big && r.prom === l.n ? `<b class="tr">約束</b>` : ""}` : "選手を選ぶ"}</span><span class="fm">${r ? f(r) : ""}</span></button>`; };
     const A = [], B = [], half = day === 2 ? 8 : Math.ceil(to / 2); for (let i = from; i < to; i++) (i < half || day === 1 && big ? A : B).push(row(i)); const ok = o.every(Boolean), dt = CC.date[day ? day - 1 : 0].replace("/", " 月 ") + " 日";
-    openSheet(`<p class="eyebrow">${day ? `${dt} 朝・${big ? CC.day[day - 1] : CC.name}` : `${big ? "12 月 29 日" : CC.name}・区間エントリー`}</p><h2>${day ? "当日の変更を決める" : `${LL.length} 人を区間に並べる`}</h2><p class="lead">${day ? `天気は${wx.kind}、${wx.temp} ℃、${windTx(wx, day)}。控えの選手と入れ替えられるのは、あと ${Math.max(0, left)} 人（${CC.swap[0] === CC.swap[1] ? `${CC.swap[0]} 人まで` : `1 日 ${CC.swap[0]} 人・合計 ${CC.swap[1]} 人まで`}）。区間どうしの入れ替えはできない。` : "区間を押すと、走る選手を選べる。残りの選手は控えに入り、当日の朝に入れ替えられる。"}</p><div class="${B.length ? "cols" : ""}"><div>${A.join("")}</div>${B.length ? `<div>${B.join("")}</div>` : ""}</div><p class="kg1-num" style="text-align:right;font-size:16px;font-weight:600">見込み合計 ${fmt(sum)}</p><div class="foot">${day ? "" : `${big ? `<button class="kg1-btn" data-x>あとで決める</button>` : ""}<button class="kg1-btn" id="aut">コーチの案に戻す</button>`}<button class="kg1-btn is-sig" id="okk" ${ok ? "" : "disabled"}>${day === 0 ? `この並びで${CC.short}へ向かう` : `${big ? CC.day[day - 1] + "を" : ""}スタートする`}</button></div>`, { required: !!day || !big, wide: true });
-    $$("[data-l]").forEach(b => b.onclick = () => pickRunner(day, +b.dataset.l)); if ($("#aut")) $("#aut").onclick = () => { S.order = E.autoOrder(roster(), false, CC.id); orderScreen(0); };
+    openSheet(`<p class="eyebrow">${day ? `${dt} 朝・${big ? CC.day[day - 1] : CC.name}` : `${big ? "12 月 29 日" : CC.name}・区間エントリー`}</p><h2>${day ? "当日の変更を決める" : `${LL.length} 人を区間に並べる`}</h2><p class="lead">${day ? `天気は${wx.kind}、${wx.temp} ℃、${windTx(wx, day)}。控えの選手と入れ替えられるのは、あと ${Math.max(0, left)} 人（${CC.swap[0] === CC.swap[1] ? `${CC.swap[0]} 人まで` : `1 日 ${CC.swap[0]} 人・合計 ${CC.swap[1]} 人まで`}）。区間どうしの入れ替えはできない。` : "区間を押すと、走る選手を選べる。残りの選手は控えに入り、当日の朝に入れ替えられる。"}</p>${day ? "" : `${big ? `<div class="kg1-h">作戦</div><div class="kg1-seg is-wide sec" id="sty" aria-label="作戦">${[["even", "バランス"], ["out", "往路で先行"], ["back", "復路で逆転"], ["hill", "山で勝負"]].map(([k, n]) => `<button data-k="${k}" aria-pressed="${S.style === k}">${n}</button>`).join("")}</div><p class="hint sec">選ぶと、その作戦に合わせてコーチが並べ直す。</p>` : ""}<div class="kg1-h">コーチに任せた区間の走らせ方</div><div class="kg1-seg is-wide sec" id="smd" aria-label="任せたときの走らせ方">${[["safe", "堅実"], ["norm", "いつもどおり"], ["bet", "賭け"]].map(([k, n]) => `<button data-k="${k}" aria-pressed="${S.mode === k}">${n}</button>`).join("")}</div>`}<div class="${B.length ? "cols" : ""}"><div>${A.join("")}</div>${B.length ? `<div>${B.join("")}</div>` : ""}</div><p class="kg1-num" style="text-align:right;font-size:16px;font-weight:600">見込み合計 ${fmt(sum)}</p><div class="foot">${day ? "" : `${big ? `<button class="kg1-btn" data-x>あとで決める</button>` : ""}<button class="kg1-btn" id="aut">コーチの案に戻す</button>`}<button class="kg1-btn is-sig" id="okk" ${ok ? "" : "disabled"}>${day === 0 ? `この並びで${CC.short}へ向かう` : `${big ? CC.day[day - 1] + "を" : ""}スタートする`}</button></div>`, { required: !!day || !big, wide: true });
+    $$("[data-l]").forEach(b => b.onclick = () => pickRunner(day, +b.dataset.l)); if ($("#aut")) $("#aut").onclick = () => { S.order = E.autoOrder(roster(), false, CC.id, S.style); orderScreen(0); };
+    if ($("#sty")) KG1.seg($("#sty"), (i, x) => { S.style = x.dataset.k; S.order = E.autoOrder(roster(), false, CC.id, S.style); orderScreen(0); }); if ($("#smd")) KG1.seg($("#smd"), (i, x) => { S.mode = x.dataset.k; });
     $("#okk").onclick = () => { KG1.sfx("ok"); closeSheet(); if (day === 0) { if (big && facLv("clinic")) all(r => tire(r, -2 * facLv("clinic"))); S.swaps = CC.days.map(() => 0); S.wx = CC.days.map(() => E.mkWeather(CC.id)); if (big) { S.teams.forEach(t => t.roster.forEach(r => { r.fat = clamp(16 + gauss() * 6, 8, 50); E.rollForm(r, "hakone"); })); all(r => { E.rollForm(r, "hakone"); if (r.prom) { if (S.order[r.prom - 1] === r.id) r.form = clamp(r.form + 1, -2, 2); else { mot(r, -2); r.form = clamp(r.form - 1, -2, 2); log(`${r.name}との ${r.prom} 区の約束は守れなかった。`, "is-bad"); } r.prom = 0; } if (S.diff === 0) r.form = Math.max(-1, r.form); }); S.entry = entry(); S.phase = "am1"; save(); } else prepCup(); orderScreen(1); } else if (day === 1) startRace(); else startDay2(); };
   };
   const rcWx = d => S.wx[d - 1];
@@ -5841,7 +5870,7 @@ const Scene = (() => {
   const legNm = l => C().ind ? C().name : `${l.n} 区`, isGoal = i => i === L().length - 1 || bigR() && i === 4;
   const field = withMe => { if (S.cid && S.cid !== "hakone") return cupField(S.cid).filter(t => t.id !== 99 || withMe); const q = S.qual || autoQual(); const ids = [...new Set([...S.seeds, ...q])]; let ts = allTeams().filter(t => ids.includes(t.id) && (t.id !== 99 || withMe)); if (ts.length < 20) for (const t of S.teams) { if (ts.length >= 20) break; if (!ts.includes(t)) ts.push(t); } return ts.slice(0, 20); };
   const autoQual = () => allTeams().filter(t => !S.seeds.includes(t.id) && t.id !== 99).map(t => ({ id: t.id, s: avg10(t) + gauss() * 3 })).sort((a, b) => a.s - b.s).slice(0, 10).map(x => x.id);
-  const newRace = withMe => { const cid = S.cid || "hakone", ts = field(withMe); S.me.bond = S.bond; S.me.recon = cid === "hakone" ? S.recon || 0 : 0; S.me.e0 = facLv("alt"); ts.forEach(t => { t.order = t.id === 99 ? S.order : E.autoOrder(t.roster, true, cid); }); const r = E.mkRace(ts, 99, S.wx[0], S.wx[1] || S.wx[0], S.diff, cid); r.log = []; r.auto = false; return r; };
+  const newRace = withMe => { const cid = S.cid || "hakone", ts = field(withMe); S.me.bond = S.bond; S.me.recon = cid === "hakone" ? S.recon || 0 : 0; S.me.e0 = facLv("alt"); S.me.mode = S.mode; ts.forEach(t => { t.order = t.id === 99 ? S.order : E.autoOrder(t.roster, true, cid, E.styleOf(t)); }); const r = E.mkRace(ts, 99, S.wx[0], S.wx[1] || S.wx[0], S.diff, cid); r.log = []; r.auto = false; return r; };
   let raceEnd = null;
   const enterRace = () => { mode = "race"; win = ""; playing = false; prevRank = 0; hand = null; tickT = []; still.jump = true; lookDx.clear(); };
   const startRace = () => { rc = newRace(true); E.startDay(rc, 1); if (bigR()) S.phase = "run"; else raceEnd = cupResult; enterRace(); rlog(`${rc.T.length} 校の 1 区走者が${L()[0].from}をスタートした。`, "is-event"); save(); frame(); relaySheet(); };
@@ -5882,12 +5911,22 @@ const Scene = (() => {
   const incident = m => { const n = nb(), r = m.rs[m.run.id], f = E.forecast(rc, m, "even"), a = INC.filter(x => !(rc.seen || []).includes(x.k) && x.if(m, n, f)); if (!a.length) return null; const x = pick(a); rc.seen = [...(rc.seen || []), x.k].slice(-5); return { h: x.h(r, n), t: x.t, cs: x.cs }; };
 
   /* 襷を受けたときのシート（出だしの指示） */
+  const flowChip = m => { const f = m.flow || 0; return C().ind ? "" : `<span class="kg1-chip ${f > .5 ? "" : f < -.5 ? "is-sig" : ""}">襷の流れ <b>${f > 1.1 ? "とてもよい" : f > .4 ? "よい" : f < -1.1 ? "とても悪い" : f < -.4 ? "悪い" : "ふつう"}</b></span>`; };
+  /* 会心・失速が出たとき：確実にまとめるか、攻めるかを監督が決める */
+  const turnAsk = (m, k) => { const r = m.rs[m.run.id], l = L()[m.leg], left = l.d - m.km, pct = v => Math.round(v * 100), sec = Math.abs(1 - m.run.mul) * left * 180;
+    return k === "good" ? { h: `${nmO(r)}が会心の走り`, t: `足取りが軽い。このままなら、残り ${left.toFixed(1)} km でおよそ ${Math.round(sec)} 秒縮まる。`, cs: [["このまま行かせる", "いまの勢いを最後まで保つ", () => `${r.name}が会心の走りを続けている。`], ["さらに攻める", `${pct(E.moreOdds(r))}% で、さらに ${Math.round(.013 * left * 180)} 秒ほど縮まる。外れると勢いが弱まる`, () => E.react(rc, m, "more") ? `${r.name}がさらにペースを上げた。` : `${r.name}は攻めすぎて、勢いが弱まった。`]] }
+      : { h: `${nmO(r)}の動きが重い`, t: `体が動いていない。このままだと、残り ${left.toFixed(1)} km でおよそ ${Math.round(sec)} 秒遅れる。`, cs: [["落として立て直す", `いま 16 秒失うが、遅れは 3 分の 1 ほどで済む`, () => { E.react(rc, m, "calm"); return `${r.name}がいったん落として立て直した。`; }], ["粘らせる", `${pct(E.fightOdds(r))}% で元の走りに戻る。外れると遅れたまま、体力 −6`, () => E.react(rc, m, "fight") ? `${r.name}が粘って元の走りを取り戻した。` : `${r.name}は苦しいまま走っている。`]] }; };
+  /* コーチがペースを見る（声をかけない地点） */
+  const autoPlan = m => { const s = m.run, l = L()[m.leg], left = l.d - m.km, need = left * 90 / l.d; return left < 1.2 && s.E > 4 ? "all" : left < Math.min(4, l.d * .3) && s.E > need + 8 ? "push" : s.E > need + 9 && m.km > l.d * .22 ? "push" : s.E < need - 9 ? "ease" : "even"; };
+  /* 勝負どころか：前に手が届く、後ろが迫る、最後まで持たない */
+  const isKey = (m, c) => { const l = L()[m.leg], rest = l.d - c, { a, b } = nb(), n = m.run.asks || 0, A = a ? a.d : 999, B = b ? b.d : 999; if (n >= 2) return false; if (rest < 1.3) return n < 1 && (A < 70 || B < 40); if (rest < 3.3) return A < 100 || B < 50 || E.forecast(rc, m, m.run.plan).e < -10; return n < 1 && c > 4 && (A < 45 && A > 0 && B > 15 || E.forecast(rc, m, m.run.plan).e < -14); };
   const relaySheet = resumed => {
     const m = mine(), l = L()[m.leg], r = m.rs[m.run.id], i = m.leg, prev = i > 0 && !(bigR() && i === 5) ? i - 1 : -1, ind = C().ind; playing = false; drawBand(); drawDock();
     let head = ""; const rows = E.standings(rc), me1 = rows.find(x => x.tm.me); if (prev >= 0 && m.legT[prev]) { const pr = m.rs[m.order[prev]], done = rc.T.filter(t => t.legT[prev] != null).sort((a, b) => a.legT[prev] - b.legT[prev]), k = done.findIndex(t => t.me) + 1; head = `<p class="lead">${m.dnfSash.includes(prev + 1) ? `<b class="dn">${L()[prev].to}中継所で繰り上げスタートになった。襷はつながらなかった。</b><br>` : ""}${prev + 1} 区の${esc(pr.name)}は ${fmt(m.legT[prev])}（ここまで着いた中で区間 ${k} 位）。総合 ${me1.rank} 位で${L()[prev].to}中継所を出る。</p>`; }
-    const wx = rc.wx[rc.day - 1], cp = E.callPoints(l)[0]; if (m.run.evAt === undefined) m.run.evAt = rnd() < (ind ? .3 : l.d > 13 ? .55 : .38) ? l.d * (.3 + rnd() * .42) : 0;
-    const b = openSheet(`<p class="eyebrow">${ind ? "春の対校戦" : `${C().days.length > 1 ? C().day[rc.day - 1] : C().name}・${l.n} 区 ${l.from} → ${l.to}`}・${l.d} km</p><h2>${esc(r.name)}（${r.gr} 年）${prev >= 0 ? "が襷を受けた" : "がスタートに立つ"}</h2>${head}<p class="lead">${l.note}</p><div class="kg1-chips"><span class="kg1-chip">体調 <b>${E.FORM[r.form]}</b></span><span class="kg1-chip">${wx.kind} <b>${Math.round(E.tempNow(wx, l))} ℃</b></span>${ind ? "" : `<span class="kg1-chip">${windTx(wx, rc.day)}</span>`}<span class="kg1-chip">${ind ? "大会記録" : "区間記録"} <b>${fmt(recT(m.leg))}</b></span>${S.recon === l.n && bigR() ? '<span class="kg1-chip">試走ずみ</span>' : ""}${trs(r)}</div><div class="kg1-h">出だしの走り方</div><div class="kg1-choices">${planBtns(false, true)}</div><p class="hint">次に声をかけられるのは ${cp} km 地点。監督が声をかけるたびに、体力が少し戻る。${resumed === true ? "保存したところから再開した。" : ""}</p>`, { required: true });
-    b.querySelectorAll("[data-pl]").forEach(x => x.onclick = () => { closeSheet(); mine().run.plan = x.dataset.pl; KG1.sfx("ok"); hand = null; still.jump = true; playing = true; drawDock(); });
+    const wx = rc.wx[rc.day - 1], cp = E.callPoints(l)[0]; if (m.run.evAt === undefined) m.run.evAt = rnd() < (ind ? .15 : l.d > 13 ? .28 : .18) ? l.d * (.3 + rnd() * .42) : 0;
+    const b = openSheet(`<p class="eyebrow">${ind ? "春の対校戦" : `${C().days.length > 1 ? C().day[rc.day - 1] : C().name}・${l.n} 区 ${l.from} → ${l.to}`}・${l.d} km</p><h2>${esc(r.name)}（${r.gr} 年）${prev >= 0 ? "が襷を受けた" : "がスタートに立つ"}</h2>${head}<p class="lead">${l.note}</p><div class="kg1-chips"><span class="kg1-chip">体調 <b>${E.FORM[r.form]}</b></span><span class="kg1-chip">${wx.kind} <b>${Math.round(E.tempNow(wx, l))} ℃</b></span>${ind ? "" : `<span class="kg1-chip">${windTx(wx, rc.day)}</span>`}<span class="kg1-chip">${ind ? "大会記録" : "区間記録"} <b>${fmt(recT(m.leg))}</b></span>${S.recon === l.n && bigR() ? '<span class="kg1-chip">試走ずみ</span>' : ""}${trs(r)}${flowChip(m)}</div><div class="kg1-h">走らせ方を決める</div><div class="kg1-choices" id="mds"></div><div class="kg1-h">ペース</div><div class="kg1-seg is-wide sec" id="pcs">${["ease", "even", "push"].map(p => `<button data-p="${p}" aria-pressed="${p === "even"}">${E.PACE[p].name}</button>`).join("")}</div><p class="hint">会心は 1 分前後速く、失速は 1 分以上遅い。どちらも走り出してから表に出て、そのとき手を打てる。${opt.call === "all" ? `次に声をかけられるのは ${cp} km 地点。` : "声をかけるのは勝負どころだけで、ほかの地点はコーチがペースを見る（設定で変えられる）。"}${resumed === true ? "保存したところから再開した。" : ""}</p>`, { required: true });
+    let pc = "even"; const cards = () => { set($("#mds"), ["safe", "norm", "bet"].map(k => { const o = E.odds(m, k), f = E.forecast(rc, m, pc, { mode: k }), p = v => Math.round(v * 100); return `<button class="kg1-choice" data-md="${k}"><b>${E.MODE[k].name}</b><span>会心 <span class="up">${p(o.good)}%</span>・失速 <span class="dn">${p(o.bad)}%</span></span><span>${{ safe: "無駄なく走り、悪い流れを断つ", norm: "選手の力をそのまま出す", bet: "大きく縮めるか、大きく遅れるか" }[k]}</span><span>${fTx(f)}</span></button>`; }).join("")); b.querySelectorAll("[data-md]").forEach(x => x.onclick = () => { closeSheet(); const u = mine().run; u.mode = x.dataset.md; u.plan = pc; KG1.sfx("ok"); hand = null; still.jump = true; playing = true; drawDock(); }); };
+    KG1.seg($("#pcs"), (i, x) => { pc = x.dataset.p; cards(); }); cards();
   };
 
   let hand = null;
@@ -5897,11 +5936,12 @@ const Scene = (() => {
       const m = mine(), leg = m.leg, k0 = m.km, E0 = m.run.E, ev = E.step(rc); if (S.diff === 2) brake(m);
       if (ev === "me" || ev === "kuri") { legEnd(leg, ev); return "end"; }
       if (m.done) return "end";
+      if ((ev === "good" || ev === "bad") && !rc.auto) { playing = false; asked = turnAsk(m, ev); KG1.sfx(ev); drawDock(); ask(asked); return "ask"; }
       const mk1 = L()[leg].marks.find(x => k0 < x[0] && m.km >= x[0]); const rows = i % 6 === 0 || mk1 ? E.standings(rc) : null;
       if (rows) { const q = rows.findIndex(x => x.tm.me) + 1; if (prevRank && q !== prevRank && m.km > .4) { const o = rows[q < prevRank ? q : q - 2]; if (Math.abs(q - prevRank) >= 1 && (m.leg > 0 || m.km > rc.breakKm - 1)) rlog(q < prevRank ? `${esc(m.rs[m.run.id].name)}が${o ? esc(o.tm.name) + "を抜き、" : ""}${q} 位に上がった。` : `${o ? esc(o.tm.name) + "に抜かれ、" : ""}${q} 位に下がった。`, q < prevRank ? "is-good" : "is-bad"); } prevRank = q; if (mk1) rlog(`${mk1[1].split(" ")[0]}を ${q} 位で通過。${rows[0].tm.me ? "先頭を走っている" : `先頭と ${gapFmt(rows[q - 1].gap)}差`}。`); }
       if (E0 >= 25 && m.run.E < 25) rlog(`${esc(m.rs[m.run.id].name)}の足取りが重くなってきた。`, "is-bad");
       if (rc.auto) continue;
-      const c = calls0(m, k0, m.km); if (c != null) { playing = false; asked = c; shoutOn = false; KG1.sfx("alert"); drawDock(); ask(c); return "ask"; }
+      const c = calls0(m, k0, m.km); if (c != null && opt.call !== "all" && !isKey(m, c)) { m.run.plan = autoPlan(m); m.run.E += .8; } else if (c != null) { m.run.asks = (m.run.asks || 0) + 1; playing = false; asked = c; shoutOn = false; KG1.sfx("alert"); drawDock(); ask(c); return "ask"; }
       if (m.run.evAt && m.km >= m.run.evAt) { m.run.evAt = 0; const x = incident(m); if (x) { playing = false; asked = x; KG1.sfx("alert"); drawDock(); ask(x); return "ask"; } }
     }
   };
@@ -5950,7 +5990,10 @@ const Scene = (() => {
   };
 
   /* ---- 4 月：目標と主将 ---- */
-  const yearStart = () => { const ge = S.inRace ? [1, 2, 3, 4] : [0, 1, 2, 3]; choiceSheet(`${S.year} 年目の 4 月`, "今年の目標を決める", `${S.hot ? `今年は${esc(S.hot)}に有力な選手がそろい、台風の目とうわさされている。` : ""}${S.heat >= 2 ? "王者を倒そうと、上位校はどこも練習に力を入れている。" : ""}達成すると大学から部費が届き、評判が上がる。高い目標ほど見返りが大きいが、果たせないと評判が下がる。`, ge.map(i => ({ nm: GOAL[i][0], tx: `達成で部費 ＋${yen(GOAL[i][1])}・評判 ＋${2 + i}、果たせないと評判 −${-GOAL[i][3]}`, fn: () => { S.goal = i; log(`今年の目標を「${GOAL[i][0]}」に決めた。`); capt(); } }))); };
+  const yearStart = () => { const ge = S.inRace ? [1, 2, 3, 4] : [0, 1, 2, 3]; choiceSheet(`${S.year} 年目の 4 月`, "今年の目標を決める", `${S.hot ? `今年は${esc(S.hot)}に有力な選手がそろい、台風の目とうわさされている。` : ""}${S.heat >= 2 ? "王者を倒そうと、上位校はどこも練習に力を入れている。" : ""}達成すると大学から部費が届き、評判が上がる。高い目標ほど見返りが大きいが、果たせないと評判が下がる。`, ge.map(i => ({ nm: GOAL[i][0], tx: `達成で部費 ＋${yen(GOAL[i][1])}・評判 ＋${2 + i}、果たせないと評判 −${-GOAL[i][3]}`, fn: () => { S.goal = i; log(`今年の目標を「${GOAL[i][0]}」に決めた。`); polAsk(capt); } }))); };
+  /* 年の方針：堅実に積み上げるか、一発を狙うかは監督が選ぶ */
+  const POL = { build: ["土台を積み上げる", "全員の伸び ＋8%、故障は 3 割減。本番では会心も失速も起きにくい", { g: -.04, b: -.04 }], flow: ["流れに乗る", "前の走者の出来が、次の走者に 1.8 倍強く伝わる。結束が毎月 ＋1", { f: 1.8 }], gamble: ["一発を狙う", "会心が 7 ポイント起きやすく、失速も 3 ポイント増える。全員の伸び −3%", { g: .07, b: .03 }] };
+  const polAsk = go => choiceSheet(`${S.year} 年目の 4 月`, "今年の方針を決める", "どの方針でも上は狙える。選手の顔ぶれと、自分の戦い方に合わせて選ぶ。", Object.entries(POL).map(([k, p]) => ({ nm: p[0] + (S.pol === k ? "（去年と同じ）" : ""), tx: p[1], fn: () => { S.pol = k; S.me.pol = p[2]; log(`今年の方針を「${p[0]}」に決めた。`); go(); } })));
   const capt = () => { const a = roster().filter(r => r.gr === 4).sort((x, y) => (y.ment + y.guts) - (x.ment + x.guts)).slice(0, 3), ks = ["back", "voice", "care"]; choiceSheet(`${S.year} 年目の 4 月`, "主将を誰に任せるか", "主将の人柄で、1 年間のチームの伸び方が変わる。", a.map((r, i) => ({ nm: `${nmO(r)}：${CAPT[ks[i]][0]}`, tx: `${CAPT[ks[i]][1]}。${best(r, 2).join("・")}`, fn: () => { S.cap = { id: r.id, k: ks[i] }; if (ks[i] === "voice") bond(10); up1(r, "ment", 4); log(`${r.name}を主将に選んだ。`); S.phase = ""; r.cap = 1; save(); achieve(() => staffAsk(frame)); } }))); };
 
   /* ---- レース中の窓 ---- */

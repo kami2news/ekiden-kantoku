@@ -10,7 +10,7 @@ with sync_playwright() as p:
         for _ in range(4000):
             s=pg.evaluate("({m:__ek.mode,mo:__ek.S.month,ph:__ek.S.phase,d:__ek.rc?__ek.rc.day:0,l:__ek.rc?__ek.rc.T.find(t=>t.me).leg:-1,cid:__ek.rc?__ek.rc.cid||'hakone':'',a:__ek.asked,o:!document.querySelector('#ov').hidden})")
             if end(s) or errs: return s
-            pg.evaluate("""()=>{const q=s=>document.querySelector(s);if(!q('#ov').hidden){const x=q('#sp1')||q('#okk')||q('#mgo')||q('#sh [data-pl="even"]')||[...document.querySelectorAll('#sh [data-i]:not([disabled])')].find(b=>/結果だけ/.test(b.textContent))||q('#sh [data-i]:not([disabled])')||q('#sh [data-x]');x&&x.click();return}if(__ek.asked!=null){(q('#ask [data-pl="even"]')||q('#ask .cs button')).click();return}if(__ek.mode==='race'){const k=q('#sk');k&&k.click()}else{const n=q('#next');n&&!n.disabled&&n.click()}}""");pg.wait_for_timeout(4)
+            pg.evaluate("""()=>{const q=s=>document.querySelector(s);if(!q('#ov').hidden){const x=q('#sp1')||q('#okk')||q('#mgo')||q('#sh [data-md="norm"]')||q('#sh [data-pl="even"]')||[...document.querySelectorAll('#sh [data-i]:not([disabled])')].find(b=>/結果だけ/.test(b.textContent))||q('#sh [data-i]:not([disabled])')||q('#sh [data-x]');x&&x.click();return}if(__ek.asked!=null){(q('#ask [data-pl="even"]')||q('#ask .cs button')).click();return}if(__ek.mode==='race'){const k=q('#sk');k&&k.click()}else{const n=q('#next');n&&!n.disabled&&n.click()}}""");pg.wait_for_timeout(4)
         return 'timeout',s
     def resume(tag):
         pg.goto(new);pg.wait_for_timeout(300);t=pg.inner_text('#start');pg.evaluate("[...document.querySelectorAll('#start button')].find(x=>/続き/.test(x.textContent)).click()");pg.wait_for_timeout(400);pg.screenshot(path=f'/tmp/edge_{tag}.png')
