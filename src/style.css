@@ -88,3 +88,4 @@ svg.ic { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1
 @media (min-width:920px) { #mds { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; } }
 #sh .kg1-h + .sec { margin-top:8px; } #sh .sec + .hint { margin-top:2px; }
 body:has(#ov:not([hidden])) .kg1-toast { bottom:auto; top:calc(12px + env(safe-area-inset-top, 0px)); }
+.paper { border-top:3px double var(--ink); border-bottom:1px solid var(--ink); padding:12px 2px 14px; margin-top:10px; } .paper .ph { font:800 26px/1.35 var(--font-display); margin:0 0 10px; text-wrap:balance; } .paper p { margin:0 0 8px; font-size:15px; line-height:1.8; } .paper p:last-child { margin-bottom:0; }
