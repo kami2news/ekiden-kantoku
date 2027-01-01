@@ -4,11 +4,11 @@
 
 **遊ぶ / Play**: https://kami2news.github.io/ekiden-kantoku/
 
-![海沿いを走る選手たち](screenshot.png)
+![開始画面。襷に大学の名前が入る](screenshot.png)
 
-![中継所の襷渡し](screenshot-relay.png)
+![翌日の新聞。フィニッシュの場面が写真として載る](screenshot-paper.png)
 
-![春の対校戦のトラック](screenshot-track.png)
+![直接対決の区間を選ぶ](screenshot-duel.png)
 
 ## 遊び方
 
@@ -45,11 +45,11 @@
 | `src/world3d.js` | 道・町・海・山・木・車の 3D |
 | `src/scene3d.js` | カメラ・光・天気と、2D／3D の切り替え |
 | `src/scene2d.js` | 軽い絵（canvas 2D。3D が動かない端末用） |
-| `src/ui.js` / `src/style.css` | 進行と画面 |
-| `vendor/` | ゲーム用デザイン標準 [KG1](https://github.com/kami2news/kg1-game-design) の部品と [three.js](https://threejs.org/)（MIT、`three.LICENSE.txt`） |
-| `tools/` | タイム水準の確認（`node tools/sim.js 30 hakone`）、条件をそろえた比較（`node tools/ab.js 40`）、何百回も自動で遊ばせる検証（`tools/batch.py`・`tools/bot.js`・`tools/summary.py`） |
+| `src/ui.js` / `src/style.css` / `src/look.css` | 進行と画面。色は選んだ大学のユニフォームと襷から決まる |
+| `vendor/` | 画面の部品（KG1）と [three.js](https://threejs.org/)（MIT、`three.LICENSE.txt`） |
+| `tools/` | タイム水準の確認（`node tools/sim.js 30 hakone`）、条件をそろえた比較（`node tools/ab.js 40`）、何百回も自動で遊ばせる検証（`tools/batch.py`・`tools/bot.js`・`tools/summary.py`）、極端な名前・幅・色で崩れないかの検査（`tools/extreme.py`） |
 
-`python3 build.py` で `index.html` にまとめる。画面の遊びの設定は sharp・ledger・ink・rule・gothic・solid・cozy・calm。
+`python3 build.py` で `index.html` にまとめる。
 
 ## English
 
